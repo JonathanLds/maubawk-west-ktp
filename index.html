@@ -10,8 +10,8 @@
         // =========================================================================
         // SUPABASE CONFIG (Replace placeholders for Cloud Live; keep for Local Preview)
         // =========================================================================
-        const SUPABASE_URL = "https://xhtqjnedbfldllfvnzek.supabase.co";
-        const SUPABASE_ANON_KEY = "sb_publishable_uP9wRpM_ihG8aFmcQeCw5w_fMULul9w";
+        const SUPABASE_URL = "YOUR_SUPABASE_URL";
+        const SUPABASE_ANON_KEY = "YOUR_SUPABASE_ANON_KEY";
         const SUPABASE_TABLE = "ktp_portals";
         const SUPABASE_MEMBERS_TABLE = "ktp_members";
         const SUPABASE_ROW_ID = "maubawk_west_main";
@@ -1043,7 +1043,10 @@
                         <div class="card">
                             <div class="card-head">
                                 <h3 class="card-title">Branch Committee Members</h3>
-                                <button type="button" id="btn-save-bc-members" class="btn btn-emerald btn-sm">Save Branch Committee</button>
+                                <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                                    <button type="button" id="btn-clear-bc-members" class="btn btn-rose btn-sm">Clear Committee</button>
+                                    <button type="button" id="btn-save-bc-members" class="btn btn-emerald btn-sm">Save Branch Committee</button>
+                                </div>
                             </div>
                             <div class="card-body">
                                 <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px;">
@@ -1295,9 +1298,10 @@ alter publication supabase_realtime add table public.ktp_members;</pre>
                         </div>
 
                         <div class="card">
-                            <div class="card-head"><h3 class="card-title">Sample Data Reset</h3></div>
-                            <div class="card-body">
-                                <button type="button" id="btn-reset-sample-data" class="btn btn-rose btn-sm">Restore Default Mizo Sample Data</button>
+                            <div class="card-head"><h3 class="card-title">Portal Data Reset</h3></div>
+                            <div class="card-body" style="display: flex; gap: 10px; flex-wrap: wrap;">
+                                <button type="button" id="btn-clear-all-data" class="btn btn-rose btn-sm">🗑️ Clear All Sample / Portal Data</button>
+                                <button type="button" id="btn-reset-sample-data" class="btn btn-light btn-sm">Restore Default Mizo Sample Data</button>
                             </div>
                         </div>
                     </div>
@@ -1646,8 +1650,18 @@ alter publication supabase_realtime add table public.ktp_members;</pre>
                         }
                     }
                 } catch (e) {}
-                loadSampleData();
-                persistData(true);
+                if (window.KTP_CLOUD && window.KTP_CLOUD.enabled) {
+                    portalData.groups = [];
+                    portalData.members = [];
+                    portalData.officeBearers = [];
+                    portalData.branchCommittee = [];
+                    portalData.subCommittees = [];
+                    portalData.programmes = [];
+                    persistData(true);
+                } else {
+                    loadSampleData();
+                    persistData(true);
+                }
             }
 
             window._syncInternalAdminLock = function (state) {
@@ -1732,7 +1746,14 @@ alter publication supabase_realtime add table public.ktp_members;</pre>
                     var preservedMembers = portalData.members;
                     portalData = Object.assign(portalData, parsed, {
                         term: getCurrentYear(),
-                        members: Array.isArray(parsed.members) && parsed.members.length ? parsed.members : preservedMembers
+                        groups: Array.isArray(parsed.groups) ? parsed.groups : [],
+                        officeBearers: Array.isArray(parsed.officeBearers) ? parsed.officeBearers : [],
+                        branchCommittee: Array.isArray(parsed.branchCommittee) ? parsed.branchCommittee : [],
+                        subCommittees: Array.isArray(parsed.subCommittees) ? parsed.subCommittees : [],
+                        programmes: Array.isArray(parsed.programmes) ? parsed.programmes : [],
+                        members: (window.KTP_CLOUD && window.KTP_CLOUD.enabled)
+                            ? preservedMembers
+                            : (Array.isArray(parsed.members) ? parsed.members : preservedMembers)
                     });
                     persistData(true);
                     renderAll();
@@ -1741,7 +1762,7 @@ alter publication supabase_realtime add table public.ktp_members;</pre>
 
             window.applyCloudMembers = function (membersArr) {
                 if (!Array.isArray(membersArr)) return;
-                portalData.members = membersArr;
+                portalData.members = membersArr.slice();
                 persistData(true);
                 renderAll();
             };
@@ -2606,6 +2627,10 @@ alter publication supabase_realtime add table public.ktp_members;</pre>
                     setVal("adm-bc-manual-bial", "");
                     persistData(); renderAll(); toast("Added to Branch Committee.");
                 });
+                $("btn-clear-bc-members").addEventListener("click", function () {
+                    portalData.branchCommittee = [];
+                    persistData(); renderAll(); toast("Cleared Branch Committee.");
+                });
                 $("btn-save-bc-members").addEventListener("click", function () {
                     var ids = Array.prototype.map.call(document.querySelectorAll(".bc-chk:checked"), function (c) { return c.value; });
                     var manualEntries = portalData.branchCommittee.filter(function (c) { return String(c.memberId || "").indexOf("manual_") === 0; });
@@ -2765,6 +2790,23 @@ alter publication supabase_realtime add table public.ktp_members;</pre>
                 $("btn-add-bial").addEventListener("click", function () {
                     var v = getVal("set-new-bial").trim();
                     if (v) { portalData.upaBials.push(v); setVal("set-new-bial", ""); persistData(); renderAll(); }
+                });
+                $("btn-clear-all-data").addEventListener("click", async function () {
+                    portalData.groups = [];
+                    portalData.members = [];
+                    portalData.officeBearers = [];
+                    portalData.branchCommittee = [];
+                    portalData.subCommittees = [];
+                    portalData.programmes = [];
+                    persistData(false);
+                    if (window.KTP_CLOUD && window.KTP_CLOUD.enabled) {
+                        try {
+                            var c = window.supabase.createClient(SUPABASE_URL.trim(), SUPABASE_ANON_KEY.trim());
+                            await c.from(SUPABASE_MEMBERS_TABLE).delete().neq("id", "");
+                        } catch (e) {}
+                    }
+                    renderAll();
+                    toast("All sample & portal data cleared!");
                 });
                 $("btn-reset-sample-data").addEventListener("click", function () {
                     loadSampleData(); persistData(); renderAll(); toast("Restored default sample data.");
