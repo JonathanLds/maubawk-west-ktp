@@ -10,8 +10,8 @@
         // =========================================================================
         // SUPABASE CONFIG (Replace placeholders for Cloud Live; keep for Local Preview)
         // =========================================================================
-        const SUPABASE_URL = "https://xhtqjnedbfldllfvnzek.supabase.co";
-        const SUPABASE_ANON_KEY = "sb_publishable_uP9wRpM_ihG8aFmcQeCw5w_fMULul9w";
+        const SUPABASE_URL = "YOUR_SUPABASE_URL";
+        const SUPABASE_ANON_KEY = "YOUR_SUPABASE_ANON_KEY";
         const SUPABASE_TABLE = "ktp_portals";
         const SUPABASE_MEMBERS_TABLE = "ktp_members";
         const SUPABASE_ROW_ID = "maubawk_west_main";
@@ -63,7 +63,7 @@
                     parent_name: String(m.parentName || "").trim(),
                     gender: String(m.gender || "Male"),
                     marital_status: String(m.maritalStatus || ""),
-                    upa_bial: String(m.upaBial || ""),
+                    upa_bial: "",
                     section: String(m.section || "").trim(),
                     house_no: String(m.houseNo || "").trim(),
                     phone: String(m.phone || "").trim(),
@@ -84,7 +84,6 @@
                     parentName: r.parent_name || "",
                     gender: r.gender || "Male",
                     maritalStatus: inferredStatus,
-                    upaBial: r.upa_bial || "",
                     section: r.section || "",
                     houseNo: r.house_no || "",
                     phone: r.phone || "",
@@ -797,15 +796,9 @@
                                     <input type="tel" id="reg-phone" class="fc" placeholder="e.g., 9862012345">
                                 </div>
                             </div>
-                            <div class="grid-2" style="gap: 10px;">
-                                <div class="fg">
-                                    <label for="reg-bial" class="fl">Upa Bial <span class="req">*</span></label>
-                                    <select id="reg-bial" class="fc"></select>
-                                </div>
-                                <div class="fg">
-                                    <label for="reg-group" class="fl">KṬP Group <span class="req">*</span></label>
-                                    <select id="reg-group" class="fc"></select>
-                                </div>
+                            <div class="fg">
+                                <label for="reg-group" class="fl">KṬP Group <span class="req">*</span></label>
+                                <select id="reg-group" class="fc"></select>
                             </div>
                             <div class="grid-2" style="gap: 10px;">
                                 <div class="fg">
@@ -835,8 +828,7 @@
                             </div>
                             <div style="display: flex; gap: 6px; flex-wrap: wrap;">
                                 <input type="text" id="main-tbl-search" class="fc" style="width: 155px; padding: 5px 9px; font-size: 0.78rem;" placeholder="Search name...">
-                                <select id="main-tbl-bial" class="fc" style="width: 135px; padding: 5px 8px; font-size: 0.78rem;"></select>
-                                <select id="main-tbl-group" class="fc" style="width: 135px; padding: 5px 8px; font-size: 0.78rem;"></select>
+                                <select id="main-tbl-group" class="fc" style="width: 145px; padding: 5px 8px; font-size: 0.78rem;"></select>
                             </div>
                         </div>
                         <div class="table-wrap">
@@ -868,8 +860,7 @@
                         </div>
                         <div style="display: flex; gap: 8px; flex-wrap: wrap;">
                             <input type="text" id="dir-tbl-search" class="fc" style="width: 180px; padding: 6px 10px;" placeholder="Search name...">
-                            <select id="dir-tbl-bial" class="fc" style="width: 155px; padding: 6px 10px;"></select>
-                            <select id="dir-tbl-group" class="fc" style="width: 155px; padding: 6px 10px;"></select>
+                            <select id="dir-tbl-group" class="fc" style="width: 165px; padding: 6px 10px;"></select>
                         </div>
                     </div>
                     <div class="table-wrap">
@@ -936,8 +927,7 @@
                         <button type="button" class="asub-btn" data-asub="asub-members" onclick="window.openAdminSub('asub-members')">3. Members</button>
                         <button type="button" class="asub-btn" data-asub="asub-subcommittees" onclick="window.openAdminSub('asub-subcommittees')">4. Sub-Committees</button>
                         <button type="button" class="asub-btn" data-asub="asub-groups" onclick="window.openAdminSub('asub-groups')">5. Groups &amp; Group OB</button>
-                        <button type="button" class="asub-btn" data-asub="asub-upabial" onclick="window.openAdminSub('asub-upabial')">6. Upa Bial</button>
-                        <button type="button" class="asub-btn" data-asub="asub-settings" onclick="window.openAdminSub('asub-settings')">7. Settings &amp; PIN</button>
+                        <button type="button" class="asub-btn" data-asub="asub-settings" onclick="window.openAdminSub('asub-settings')">6. Settings &amp; PIN</button>
                     </div>
 
                     <div id="asub-hunruat" class="asub-panel active" style="display: block;">
@@ -1012,7 +1002,7 @@
                                     </div>
                                     <div class="fg">
                                         <label for="adm-ob-member-search" class="fl">Search Registered Member</label>
-                                        <input type="text" id="adm-ob-member-search" class="fc" placeholder="Type name, phone, or Upa Bial...">
+                                        <input type="text" id="adm-ob-member-search" class="fc" placeholder="Type name, phone, or section...">
                                     </div>
                                     <div class="fg">
                                         <label for="adm-ob-member-pick" class="fl">Quick Pick Registered Member</label>
@@ -1030,10 +1020,7 @@
                                         <div class="fg"><label for="adm-ob-name" class="fl">Full Name *</label><input type="text" id="adm-ob-name" class="fc"></div>
                                         <div class="fg"><label for="adm-ob-phone" class="fl">Phone No.</label><input type="tel" id="adm-ob-phone" class="fc"></div>
                                     </div>
-                                    <div class="grid-2" style="gap: 10px;">
-                                        <div class="fg"><label for="adm-ob-bial" class="fl">Upa Bial</label><input type="text" id="adm-ob-bial" class="fc"></div>
-                                        <div class="fg"><label for="adm-ob-section" class="fl">Veng / Section</label><input type="text" id="adm-ob-section" class="fc"></div>
-                                    </div>
+                                    <div class="fg"><label for="adm-ob-section" class="fl">Veng / Section</label><input type="text" id="adm-ob-section" class="fc"></div>
                                     <div class="fg"><label for="adm-ob-remarks" class="fl">Remarks</label><input type="text" id="adm-ob-remarks" class="fc"></div>
                                     <div style="display: flex; gap: 8px;">
                                         <button type="button" id="btn-ob-save" class="btn btn-indigo" style="flex: 1;">Save Branch OB</button>
@@ -1057,9 +1044,8 @@
                             </div>
                             <div class="card-body">
                                 <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px;">
-                                    <input type="text" id="adm-bc-search" class="fc" style="max-width: 240px;" placeholder="Search name, Upa Bial, group...">
-                                    <input type="text" id="adm-bc-manual-name" class="fc" style="max-width: 220px;" placeholder="Or manual name">
-                                    <input type="text" id="adm-bc-manual-bial" class="fc" style="max-width: 170px;" placeholder="Upa Bial (optional)">
+                                    <input type="text" id="adm-bc-search" class="fc" style="max-width: 240px;" placeholder="Search name, section, group...">
+                                    <input type="text" id="adm-bc-manual-name" class="fc" style="max-width: 240px;" placeholder="Or manual name">
                                     <button type="button" id="btn-add-bc-manual" class="btn btn-light btn-sm">+ Add Manual</button>
                                 </div>
                                 <div id="adm-bc-checklist" class="grid-3"></div>
@@ -1072,9 +1058,8 @@
                             <div class="card-head">
                                 <h3 class="card-title">Manage KṬP Members (<span id="adm-m-count">0</span>)</h3>
                                 <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-                                    <input type="text" id="adm-m-search" class="fc" style="width: 190px; padding: 6px 10px;" placeholder="Search name, phone, house...">
-                                    <select id="adm-m-bial" class="fc" style="width: 150px; padding: 6px 10px;"></select>
-                                    <select id="adm-m-group" class="fc" style="width: 150px; padding: 6px 10px;"></select>
+                                    <input type="text" id="adm-m-search" class="fc" style="width: 200px; padding: 6px 10px;" placeholder="Search name, phone, house...">
+                                    <select id="adm-m-group" class="fc" style="width: 160px; padding: 6px 10px;"></select>
                                 </div>
                             </div>
                             <div class="table-wrap">
@@ -1083,7 +1068,7 @@
                                         <tr>
                                             <th style="width: 48px;">#</th>
                                             <th>Name</th>
-                                            <th>Upa Bial</th>
+                                            <th>Section</th>
                                             <th>KṬP Group</th>
                                             <th>Phone</th>
                                             <th>Actions</th>
@@ -1130,7 +1115,7 @@
                                     <div class="fg"><label for="adm-sub-sec-name" class="fl">Secretary Name *</label><input type="text" id="adm-sub-sec-name" class="fc"></div>
                                     <div class="fg">
                                         <label for="adm-sub-members-search" class="fl">Search Committee Members</label>
-                                        <input type="text" id="adm-sub-members-search" class="fc" style="margin-bottom: 8px;" placeholder="Search name, Upa Bial, group...">
+                                        <input type="text" id="adm-sub-members-search" class="fc" style="margin-bottom: 8px;" placeholder="Search name, section, group...">
                                         <div id="adm-sub-members-checklist" style="max-height: 190px; overflow-y: auto; border: 1px solid var(--border); border-radius: 8px; padding: 8px;"></div>
                                     </div>
                                     <div style="display: flex; gap: 8px;">
@@ -1194,7 +1179,7 @@
                                     </div>
                                     <div class="fg">
                                         <label for="adm-gob-member-search" class="fl">Search Registered Member</label>
-                                        <input type="text" id="adm-gob-member-search" class="fc" placeholder="Type name, phone, or Upa Bial...">
+                                        <input type="text" id="adm-gob-member-search" class="fc" placeholder="Type name, phone, or section...">
                                     </div>
                                     <div class="fg"><label for="adm-gob-member-pick" class="fl">Pick Member</label><select id="adm-gob-member-pick" class="fc"></select></div>
                                     <div class="grid-2" style="gap: 10px;">
@@ -1209,7 +1194,7 @@
                                 <div class="card-head" style="background: var(--indigo-soft);"><h3 class="card-title">Assign Group Committee Members</h3></div>
                                 <div class="card-body">
                                     <div class="fg"><label for="adm-gcm-group" class="fl">Select Group</label><select id="adm-gcm-group" class="fc"></select></div>
-                                    <div class="fg"><label for="adm-gcm-search" class="fl">Search Members</label><input type="text" id="adm-gcm-search" class="fc" placeholder="Search name, Upa Bial, group..."></div>
+                                    <div class="fg"><label for="adm-gcm-search" class="fl">Search Members</label><input type="text" id="adm-gcm-search" class="fc" placeholder="Search name, section, group..."></div>
                                     <div id="adm-gcm-checklist" style="max-height: 220px; overflow-y: auto; border: 1px solid var(--border); border-radius: 8px; padding: 8px; margin-bottom: 10px;"></div>
                                     <button type="button" id="btn-save-gcm" class="btn btn-indigo" style="width: 100%;">Save Group Committee</button>
                                 </div>
@@ -1217,19 +1202,6 @@
                         </div>
 
                         <div id="adm-groups-overview"></div>
-                    </div>
-
-                    <div id="asub-upabial" class="asub-panel" style="display: none;">
-                        <div class="card">
-                            <div class="card-head"><h3 class="card-title">Manage Upa Bial List</h3></div>
-                            <div class="card-body">
-                                <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px;">
-                                    <input type="text" id="set-new-bial" class="fc" style="max-width: 280px;" placeholder="e.g., Bial 5 - Ramthar Veng">
-                                    <button type="button" id="btn-add-bial" class="btn btn-emerald btn-sm">+ Add Upa Bial</button>
-                                </div>
-                                <div id="set-bial-list" class="pill-list"></div>
-                            </div>
-                        </div>
                     </div>
 
                     <div id="asub-settings" class="asub-panel" style="display: none;">
@@ -1283,7 +1255,7 @@ create table if not exists public.ktp_members (
   parent_name text not null,
   gender text not null default 'Male',
   marital_status text not null default '',
-  upa_bial text not null,
+  upa_bial text not null default '',
   section text not null,
   house_no text not null,
   phone text not null,
@@ -1390,10 +1362,7 @@ alter publication supabase_realtime add table public.ktp_members;</pre>
                     <div class="fg"><label for="edit-m-marital" class="fl">Marital Status</label><select id="edit-m-marital" class="fc"><option value="">-- Select --</option><option value="Married">Married</option><option value="Unmarried">Unmarried</option></select></div>
                     <div class="fg"><label for="edit-m-phone" class="fl">Phone *</label><input type="tel" id="edit-m-phone" class="fc"></div>
                 </div>
-                <div class="grid-2" style="gap: 10px;">
-                    <div class="fg"><label for="edit-m-bial" class="fl">Upa Bial *</label><select id="edit-m-bial" class="fc"></select></div>
-                    <div class="fg"><label for="edit-m-group" class="fl">KṬP Group *</label><select id="edit-m-group" class="fc"></select></div>
-                </div>
+                <div class="fg"><label for="edit-m-group" class="fl">KṬP Group *</label><select id="edit-m-group" class="fc"></select></div>
                 <div class="grid-2" style="gap: 10px;">
                     <div class="fg"><label for="edit-m-section" class="fl">Section *</label><input type="text" id="edit-m-section" class="fc"></div>
                     <div class="fg"><label for="edit-m-house" class="fl">House No. *</label><input type="text" id="edit-m-house" class="fc"></div>
@@ -1425,7 +1394,6 @@ alter publication supabase_realtime add table public.ktp_members;</pre>
                 branchName: "Maubawk West Branch KṬP",
                 term: getCurrentYear(),
                 adminPin: "1234",
-                upaBials: ["Bial 1 - Venglai", "Bial 2 - Chhimveng", "Bial 3 - Hmarveng", "Bial 4 - Bethel Veng"],
                 groups: [],
                 members: [],
                 officeBearers: [],
@@ -1578,14 +1546,13 @@ alter publication supabase_realtime add table public.ktp_members;</pre>
                     branchName: "Maubawk West Branch KṬP",
                     term: yr,
                     adminPin: "1234",
-                    upaBials: ["Bial 1 - Venglai", "Bial 2 - Chhimveng", "Bial 3 - Hmarveng", "Bial 4 - Bethel Veng"],
                     members: [
-                        { id: "m1", name: "Pu Lalrinmawia Sailo", parentName: "Upa C. Vanlalruata", gender: "Male", upaBial: "Bial 1 - Venglai", section: "Venglai", houseNo: "MW-12", phone: "9862011223", group: "Matthaia Group", photo: "" },
-                        { id: "m2", name: "Tv. Zoramthanga", parentName: "Pu K. Lalthangliana", gender: "Male", upaBial: "Bial 2 - Chhimveng", section: "Chhimveng", houseNo: "MW-45", phone: "9436122334", group: "Marka Group", photo: "" },
-                        { id: "m3", name: "Tv. Lalhmangaihzuala", parentName: "Pu R. Lalfakzuala", gender: "Male", upaBial: "Bial 3 - Hmarveng", section: "Hmarveng", houseNo: "MW-78", phone: "8794033445", group: "Luka Group", photo: "" },
-                        { id: "m4", name: "Nl. Lalremruati", parentName: "Pu H. Lalnunmawia", gender: "Female", upaBial: "Bial 1 - Venglai", section: "Venglai", houseNo: "MW-19", phone: "9862344556", group: "Johana Group", photo: "" },
-                        { id: "m5", name: "Tv. Vanlalpeka", parentName: "Pu T. Sangkhuma", gender: "Male", upaBial: "Bial 4 - Bethel Veng", section: "Bethel Veng", houseNo: "MW-104", phone: "9612455667", group: "Matthaia Group", photo: "" },
-                        { id: "m6", name: "Nl. Vanlalhruaii", parentName: "Pu P. Lalchhuanawma", gender: "Female", upaBial: "Bial 2 - Chhimveng", section: "Chhimveng", houseNo: "MW-53", phone: "8974566778", group: "Marka Group", photo: "" }
+                        { id: "m1", name: "Pu Lalrinmawia Sailo", parentName: "Upa C. Vanlalruata", gender: "Male", section: "Venglai", houseNo: "MW-12", phone: "9862011223", group: "Matthaia Group", photo: "" },
+                        { id: "m2", name: "Tv. Zoramthanga", parentName: "Pu K. Lalthangliana", gender: "Male", section: "Chhimveng", houseNo: "MW-45", phone: "9436122334", group: "Marka Group", photo: "" },
+                        { id: "m3", name: "Tv. Lalhmangaihzuala", parentName: "Pu R. Lalfakzuala", gender: "Male", section: "Hmarveng", houseNo: "MW-78", phone: "8794033445", group: "Luka Group", photo: "" },
+                        { id: "m4", name: "Nl. Lalremruati", parentName: "Pu H. Lalnunmawia", gender: "Female", section: "Venglai", houseNo: "MW-19", phone: "9862344556", group: "Johana Group", photo: "" },
+                        { id: "m5", name: "Tv. Vanlalpeka", parentName: "Pu T. Sangkhuma", gender: "Male", section: "Bethel Veng", houseNo: "MW-104", phone: "9612455667", group: "Matthaia Group", photo: "" },
+                        { id: "m6", name: "Nl. Vanlalhruaii", parentName: "Pu P. Lalchhuanawma", gender: "Female", section: "Chhimveng", houseNo: "MW-53", phone: "8974566778", group: "Marka Group", photo: "" }
                     ],
                     groups: [
                         { id: "grp_1", name: "Matthaia Group", motto: "Krista Tana Rinawm", officeBearers: [{ id: "gob_1", post: "Leader", memberId: "m5", name: "Tv. Vanlalpeka", phone: "9612455667" }], committeeMembers: [{ memberId: "m1", name: "Pu Lalrinmawia Sailo" }] },
@@ -1594,14 +1561,14 @@ alter publication supabase_realtime add table public.ktp_members;</pre>
                         { id: "grp_4", name: "Johana Group", motto: "Hmangaihnaa Insuihkhawm", officeBearers: [{ id: "gob_4", post: "Leader", memberId: "m4", name: "Nl. Lalremruati", phone: "9862344556" }], committeeMembers: [] }
                     ],
                     officeBearers: [
-                        { id: "ob_1", post: "Leader", memberId: "m1", name: "Pu Lalrinmawia Sailo", phone: "9862011223", upaBial: "Bial 1 - Venglai", section: "Venglai", remarks: "", photo: "" },
-                        { id: "ob_2", post: "Assistant Leader", memberId: "m2", name: "Tv. Zoramthanga", phone: "9436122334", upaBial: "Bial 2 - Chhimveng", section: "Chhimveng", remarks: "" },
-                        { id: "ob_3", post: "Secretary", memberId: "m3", name: "Tv. Lalhmangaihzuala", phone: "8794033445", upaBial: "Bial 3 - Hmarveng", section: "Hmarveng", remarks: "" },
-                        { id: "ob_4", post: "Treasurer", memberId: "m4", name: "Nl. Lalremruati", phone: "9862344556", upaBial: "Bial 1 - Venglai", section: "Venglai", remarks: "" }
+                        { id: "ob_1", post: "Leader", memberId: "m1", name: "Pu Lalrinmawia Sailo", phone: "9862011223", section: "Venglai", remarks: "", photo: "" },
+                        { id: "ob_2", post: "Assistant Leader", memberId: "m2", name: "Tv. Zoramthanga", phone: "9436122334", section: "Chhimveng", remarks: "" },
+                        { id: "ob_3", post: "Secretary", memberId: "m3", name: "Tv. Lalhmangaihzuala", phone: "8794033445", section: "Hmarveng", remarks: "" },
+                        { id: "ob_4", post: "Treasurer", memberId: "m4", name: "Nl. Lalremruati", phone: "9862344556", section: "Venglai", remarks: "" }
                     ],
                     branchCommittee: [
-                        { memberId: "m5", name: "Tv. Vanlalpeka", upaBial: "Bial 4 - Bethel Veng" },
-                        { memberId: "m6", name: "Nl. Vanlalhruaii", upaBial: "Bial 2 - Chhimveng" }
+                        { memberId: "m5", name: "Tv. Vanlalpeka" },
+                        { memberId: "m6", name: "Nl. Vanlalhruaii" }
                     ],
                     subCommittees: [
                         {
@@ -1649,7 +1616,6 @@ alter publication supabase_realtime add table public.ktp_members;</pre>
                             portalData.branchName = parsed.branchName || "Maubawk West Branch KṬP";
                             portalData.term = activeYear;
                             portalData.adminPin = parsed.adminPin || "1234";
-                            portalData.upaBials = Array.isArray(parsed.upaBials) && parsed.upaBials.length ? parsed.upaBials : portalData.upaBials;
                             portalData.groups = Array.isArray(parsed.groups) ? parsed.groups : [];
                             portalData.members = parsed.members;
                             portalData.officeBearers = Array.isArray(parsed.officeBearers) ? parsed.officeBearers : [];
@@ -1908,7 +1874,6 @@ alter publication supabase_realtime add table public.ktp_members;</pre>
                     '</div>' +
                     '<div class="sub-card" style="font-size:0.84rem;">' +
                         '<div class="hun-row"><span class="hun-lbl">Role:</span><span class="hun-val">Branch Committee Member</span></div>' +
-                        '<div class="hun-row"><span class="hun-lbl">Upa Bial:</span><span class="hun-val">' + esc(cm.upaBial || "-") + '</span></div>' +
                     '</div>';
                 var modal = $("modal-member-profile");
                 if (modal) { modal.classList.add("open"); modal.style.display = "flex"; }
@@ -1927,7 +1892,6 @@ alter publication supabase_realtime add table public.ktp_members;</pre>
                         '<div class="hun-row"><span class="hun-lbl">Father/ Mother:</span><span class="hun-val">' + esc(m.parentName || "-") + '</span></div>' +
                         '<div class="hun-row"><span class="hun-lbl">Gender:</span><span class="hun-val">' + esc(m.gender || "-") + '</span></div>' +
                         '<div class="hun-row"><span class="hun-lbl">Marital Status:</span><span class="hun-val">' + esc(m.maritalStatus || (/^Pu\.?\s+/i.test(m.name || "") ? "Married" : (/^Tv\.?\s+/i.test(m.name || "") ? "Unmarried" : "-"))) + '</span></div>' +
-                        '<div class="hun-row"><span class="hun-lbl">Upa Bial:</span><span class="hun-val">' + esc(m.upaBial || "-") + '</span></div>' +
                         '<div class="hun-row"><span class="hun-lbl">Section / House:</span><span class="hun-val">' + esc(m.section || "-") + ' / ' + esc(m.houseNo || "-") + '</span></div>' +
                         '<div class="hun-row"><span class="hun-lbl">Phone:</span><span class="hun-val">' + formatPhoneLink(m.phone, "-") + '</span></div>' +
                     '</div>'
@@ -1954,7 +1918,6 @@ alter publication supabase_realtime add table public.ktp_members;</pre>
                 setVal("edit-m-gender", m.gender || "Male");
                 setVal("edit-m-marital", m.maritalStatus || "");
                 setVal("edit-m-phone", m.phone || "");
-                setVal("edit-m-bial", m.upaBial || "");
                 setVal("edit-m-group", m.group || "");
                 setVal("edit-m-section", m.section || "");
                 setVal("edit-m-house", m.houseNo || "");
@@ -1987,17 +1950,14 @@ alter publication supabase_realtime add table public.ktp_members;</pre>
 
             function formatMemberLabelWithSection(m) {
                 if (!m) return "";
-                var parts = [];
-                if (m.section) parts.push(m.section);
-                if (m.upaBial) parts.push(m.upaBial);
-                return m.name + (parts.length ? " (" + parts.join(" • ") + ")" : "");
+                return m.name + (m.section ? " (" + m.section + ")" : "");
             }
 
             function filterMembersByQuery(query) {
                 var q = String(query || "").trim().toLowerCase();
                 if (!q) return portalData.members.slice();
                 return portalData.members.filter(function (m) {
-                    var hay = ((m.name || "") + " " + (m.phone || "") + " " + (m.upaBial || "") + " " + (m.group || "") + " " + (m.section || "")).toLowerCase();
+                    var hay = ((m.name || "") + " " + (m.phone || "") + " " + (m.group || "") + " " + (m.section || "")).toLowerCase();
                     return hay.indexOf(q) !== -1;
                 });
             }
@@ -2017,22 +1977,11 @@ alter publication supabase_realtime add table public.ktp_members;</pre>
             }
 
             function populatePickers() {
-                var bialOpts = portalData.upaBials.map(function (b) { return '<option value="' + esc(b) + '">' + esc(b) + '</option>'; }).join("");
                 var grpOpts = portalData.groups.map(function (g) { return '<option value="' + esc(g.name) + '">' + esc(g.name) + '</option>'; }).join("");
                 var grpIdOpts = portalData.groups.map(function (g) { return '<option value="' + esc(g.id) + '">' + esc(g.name) + '</option>'; }).join("");
 
-                setHtml("reg-bial", bialOpts);
                 setHtml("reg-group", grpOpts || '<option value="Unassigned">Unassigned</option>');
-                setHtml("edit-m-bial", bialOpts);
                 setHtml("edit-m-group", '<option value="Unassigned">Unassigned</option>' + grpOpts);
-
-                ["main-tbl-bial", "dir-tbl-bial", "adm-m-bial"].forEach(function (id) {
-                    var el = $(id);
-                    if (!el) return;
-                    var prev = el.value;
-                    el.innerHTML = '<option value="">Upa Bial</option>' + bialOpts;
-                    el.value = prev;
-                });
                 ["main-tbl-group", "dir-tbl-group", "adm-m-group"].forEach(function (id) {
                     var el = $(id);
                     if (!el) return;
@@ -2079,10 +2028,8 @@ alter publication supabase_realtime add table public.ktp_members;</pre>
 
             function renderMemberTables() {
                 var qM = getVal("main-tbl-search").toLowerCase();
-                var bM = getVal("main-tbl-bial");
                 var gM = getVal("main-tbl-group");
                 var listM = portalData.members.filter(function (m) {
-                    if (bM && m.upaBial !== bM) return false;
                     if (gM && m.group !== gM) return false;
                     if (qM && (m.name || "").toLowerCase().indexOf(qM) === -1) return false;
                     return true;
@@ -2098,10 +2045,8 @@ alter publication supabase_realtime add table public.ktp_members;</pre>
                 }).join("") || '<tr><td colspan="4" style="text-align:center;color:var(--text-muted);">No members found.</td></tr>');
 
                 var qD = getVal("dir-tbl-search").toLowerCase();
-                var bD = getVal("dir-tbl-bial");
                 var gD = getVal("dir-tbl-group");
                 var listD = portalData.members.filter(function (m) {
-                    if (bD && m.upaBial !== bD) return false;
                     if (gD && m.group !== gD) return false;
                     if (qD && (m.name || "").toLowerCase().indexOf(qD) === -1) return false;
                     return true;
@@ -2117,17 +2062,15 @@ alter publication supabase_realtime add table public.ktp_members;</pre>
                 }).join("") || '<tr><td colspan="4" style="text-align:center;color:var(--text-muted);">No members found.</td></tr>');
 
                 var qA = getVal("adm-m-search").toLowerCase();
-                var bA = getVal("adm-m-bial");
                 var gA = getVal("adm-m-group");
                 var listA = portalData.members.filter(function (m) {
-                    if (bA && m.upaBial !== bA) return false;
                     if (gA && m.group !== gA) return false;
                     if (qA && ((m.name || "") + " " + (m.phone || "") + " " + (m.houseNo || "") + " " + (m.section || "")).toLowerCase().indexOf(qA) === -1) return false;
                     return true;
                 });
                 setText("adm-m-count", listA.length);
                 setHtml("adm-member-tbody", listA.map(function (m, i) {
-                    return '<tr><td>' + (i + 1) + '</td><td><button type="button" class="member-link" onclick="window.openMemberProfile(\'' + esc(m.id) + '\')">' + esc(m.name) + '</button></td><td>' + esc(m.upaBial || "-") + '</td><td><span class="badge">' + esc(m.group || "Unassigned") + '</span></td><td>' + formatPhoneLink(m.phone, "-") + '</td>' +
+                    return '<tr><td>' + (i + 1) + '</td><td><button type="button" class="member-link" onclick="window.openMemberProfile(\'' + esc(m.id) + '\')">' + esc(m.name) + '</button></td><td>' + esc(m.section || "-") + '</td><td><span class="badge">' + esc(m.group || "Unassigned") + '</span></td><td>' + formatPhoneLink(m.phone, "-") + '</td>' +
                         '<td><button type="button" class="btn btn-light btn-sm" onclick="window.openEditMemberModal(\'' + esc(m.id) + '\')">Edit</button> <button type="button" class="btn btn-rose btn-sm" onclick="window.deleteMemberRecord(\'' + esc(m.id) + '\')">Delete</button></td></tr>';
                 }).join("") || '<tr><td colspan="6" style="text-align:center;color:var(--text-muted);">No members found.</td></tr>');
             }
@@ -2142,11 +2085,11 @@ alter publication supabase_realtime add table public.ktp_members;</pre>
                     return '<div class="sub-card"' + clickAttr + '>' +
                         '<div style="display:flex;align-items:center;gap:12px;">' + avatarHtml +
                         '<div><span class="badge badge-amber">' + esc(ob.post) + '</span><h4 style="margin:4px 0 2px;">' + esc(ob.name) + '</h4></div></div>' +
-                        '<div style="font-size:0.78rem;color:var(--text-muted);margin-top:8px;">' + esc(ob.upaBial || "") + (ob.phone ? " • " + formatPhoneLink(ob.phone, "") : "") + '</div></div>';
+                        '<div style="font-size:0.78rem;color:var(--text-muted);margin-top:8px;">' + [esc(ob.section || ""), ob.phone ? formatPhoneLink(ob.phone, "") : ""].filter(Boolean).join(" • ") + '</div></div>';
                 }).join("") || "<p>No Branch OB assigned.</p>");
 
                 setHtml("public-bc-container", '<div class="pill-list">' + portalData.branchCommittee.map(function (cm, i) {
-                    var label = (i + 1) + ". " + esc(cm.name) + (cm.upaBial ? " (" + esc(cm.upaBial) + ")" : "");
+                    var label = (i + 1) + ". " + esc(cm.name);
                     var matchedMember = cm.memberId ? findMemberById(cm.memberId) : null;
                     if (!matchedMember && cm.name) {
                         var targetName = String(cm.name).trim().toLowerCase();
@@ -2249,9 +2192,9 @@ alter publication supabase_realtime add table public.ktp_members;</pre>
                 var curIds = portalData.branchCommittee.map(function (x) { return x.memberId; });
                 setHtml("adm-bc-checklist", portalData.members.filter(function (m) {
                     if (!q) return true;
-                    return ((m.name || "") + " " + (m.upaBial || "") + " " + (m.group || "")).toLowerCase().indexOf(q) !== -1;
+                    return ((m.name || "") + " " + (m.section || "") + " " + (m.group || "")).toLowerCase().indexOf(q) !== -1;
                 }).map(function (m) {
-                    var meta = [m.section, m.upaBial].filter(Boolean).join(" • ");
+                    var meta = m.section || "";
                     return '<label class="sub-card" style="display:flex;gap:8px;align-items:center;cursor:pointer;"><input type="checkbox" class="bc-chk" value="' + esc(m.id) + '"' + (curIds.indexOf(m.id) !== -1 ? " checked" : "") + '><span><strong>' + esc(m.name) + '</strong>' + (meta ? '<br><small style="color:var(--text-muted);">' + esc(meta) + '</small>' : '') + '</span></label>';
                 }).join(""));
             }
@@ -2269,9 +2212,9 @@ alter publication supabase_realtime add table public.ktp_members;</pre>
                 var q = getVal("adm-gcm-search").toLowerCase();
                 setHtml("adm-gcm-checklist", portalData.members.filter(function (m) {
                     if (!q) return true;
-                    return ((m.name || "") + " " + (m.upaBial || "") + " " + (m.group || "")).toLowerCase().indexOf(q) !== -1;
+                    return ((m.name || "") + " " + (m.section || "") + " " + (m.group || "")).toLowerCase().indexOf(q) !== -1;
                 }).map(function (m) {
-                    var meta = [m.section, m.upaBial].filter(Boolean).join(" • ");
+                    var meta = m.section || "";
                     return '<label style="display:flex;gap:8px;padding:4px 0;align-items:center;"><input type="checkbox" class="gcm-chk" value="' + esc(m.id) + '"' + (cur.indexOf(m.id) !== -1 ? " checked" : "") + '><span>' + esc(m.name) + (meta ? ' <small style="color:var(--text-muted);">(' + esc(meta) + ')</small>' : '') + '</span></label>';
                 }).join(""));
                 setHtml("adm-groups-overview", portalData.groups.map(function (g) {
@@ -2309,10 +2252,10 @@ alter publication supabase_realtime add table public.ktp_members;</pre>
                 draftSubMembers.forEach(function (d) { if (checkedIds.indexOf(d.memberId) === -1) checkedIds.push(d.memberId); });
                 setHtml("adm-sub-members-checklist", portalData.members.filter(function (m) {
                     if (!q) return true;
-                    return ((m.name || "") + " " + (m.upaBial || "") + " " + (m.group || "")).toLowerCase().indexOf(q) !== -1;
+                    return ((m.name || "") + " " + (m.section || "") + " " + (m.group || "")).toLowerCase().indexOf(q) !== -1;
                 }).map(function (m) {
                     var chk = checkedIds.indexOf(m.id) !== -1;
-                    var meta = [m.section, m.upaBial].filter(Boolean).join(" • ");
+                    var meta = m.section || "";
                     return '<label style="display:flex;gap:8px;padding:3px 0;align-items:center;"><input type="checkbox" class="sub-m-chk" value="' + esc(m.id) + '"' + (chk ? " checked" : "") + '><span>' + esc(m.name) + (meta ? ' <small style="color:var(--text-muted);">(' + esc(meta) + ')</small>' : '') + '</span></label>';
                 }).join(""));
                 setHtml("adm-sub-list", portalData.subCommittees.map(function (sc) {
@@ -2320,13 +2263,6 @@ alter publication supabase_realtime add table public.ktp_members;</pre>
                 }).join(""));
             }
             window.delSub = function (id) { portalData.subCommittees = portalData.subCommittees.filter(function (x) { return x.id !== id; }); persistData(); renderAll(); };
-
-            function renderAdminUpaBials() {
-                setHtml("set-bial-list", portalData.upaBials.map(function (b, i) {
-                    return '<span class="member-pill">' + esc(b) + ' <button type="button" onclick="window.delBial(' + i + ')" style="border:none;background:none;color:var(--rose);font-weight:800;cursor:pointer;">✕</button></span>';
-                }).join(""));
-            }
-            window.delBial = function (i) { if (i >= 0 && i < portalData.upaBials.length) { portalData.upaBials.splice(i, 1); persistData(); renderAll(); toast("Removed Upa Bial."); } };
 
             function renderAdminSettings() {
                 setVal("set-branch", portalData.branchName);
@@ -2341,7 +2277,6 @@ alter publication supabase_realtime add table public.ktp_members;</pre>
                 if (subId === "asub-members") renderMemberTables();
                 if (subId === "asub-subcommittees") renderAdminSubs();
                 if (subId === "asub-groups") renderAdminGroups();
-                if (subId === "asub-upabial") renderAdminUpaBials();
                 if (subId === "asub-settings") renderAdminSettings();
             };
 
@@ -2366,7 +2301,6 @@ alter publication supabase_realtime add table public.ktp_members;</pre>
                     try { renderAdminObAndBc(); } catch (e) {}
                     try { renderAdminGroups(); } catch (e) {}
                     try { renderAdminSubs(); } catch (e) {}
-                    try { renderAdminUpaBials(); } catch (e) {}
                     try { renderAdminSettings(); } catch (e) {}
                 }
                 try { window.updateCloudStatusBadge(); } catch (e) {}
@@ -2374,9 +2308,9 @@ alter publication supabase_realtime add table public.ktp_members;</pre>
             window.syncAndRenderAll = renderAll;
 
             window.exportCsvFile = function () {
-                var headers = ["No", "Name", "Father/ Mother", "Gender", "Marital Status", "Upa Bial", "Section", "House", "Phone", "Group"];
+                var headers = ["No", "Name", "Father/ Mother", "Gender", "Marital Status", "Section", "House", "Phone", "Group"];
                 var rows = portalData.members.map(function (m, i) {
-                    return [i + 1, m.name, m.parentName, m.gender, m.maritalStatus || "", m.upaBial, m.section, m.houseNo, m.phone, m.group]
+                    return [i + 1, m.name, m.parentName, m.gender, m.maritalStatus || "", m.section, m.houseNo, m.phone, m.group]
                         .map(function (v) { return '"' + String(v || "").replace(/"/g, '""') + '"'; }).join(",");
                 });
                 var blob = new Blob(["\ufeff" + [headers.join(",")].concat(rows).join("\r\n")], { type: "text/csv;charset=utf-8;" });
@@ -2466,7 +2400,6 @@ alter publication supabase_realtime add table public.ktp_members;</pre>
                         parentName: parent,
                         gender: gender,
                         maritalStatus: maritalStatus,
-                        upaBial: getVal("reg-bial"),
                         group: getVal("reg-group"),
                         section: section,
                         houseNo: house,
@@ -2493,7 +2426,7 @@ alter publication supabase_realtime add table public.ktp_members;</pre>
                 ["main-tbl-search", "dir-tbl-search", "adm-m-search"].forEach(function (id) {
                     var el = $(id); if (el) el.addEventListener("input", renderMemberTables);
                 });
-                ["main-tbl-bial", "main-tbl-group", "dir-tbl-bial", "dir-tbl-group", "adm-m-bial", "adm-m-group"].forEach(function (id) {
+                ["main-tbl-group", "dir-tbl-group", "adm-m-group"].forEach(function (id) {
                     var el = $(id); if (el) el.addEventListener("change", renderMemberTables);
                 });
 
@@ -2506,7 +2439,6 @@ alter publication supabase_realtime add table public.ktp_members;</pre>
                         gender: getVal("edit-m-gender"),
                         maritalStatus: getVal("edit-m-marital"),
                         phone: getVal("edit-m-phone").trim(),
-                        upaBial: getVal("edit-m-bial"),
                         group: getVal("edit-m-group"),
                         section: getVal("edit-m-section").trim(),
                         houseNo: getVal("edit-m-house").trim(),
@@ -2570,7 +2502,6 @@ alter publication supabase_realtime add table public.ktp_members;</pre>
                     if (m) {
                         setVal("adm-ob-name", m.name);
                         setVal("adm-ob-phone", m.phone);
-                        setVal("adm-ob-bial", m.upaBial);
                         setVal("adm-ob-section", m.section);
                     }
                 });
@@ -2609,7 +2540,6 @@ alter publication supabase_realtime add table public.ktp_members;</pre>
                         memberId: picked ? picked.id : "",
                         name: name,
                         phone: getVal("adm-ob-phone").trim() || (picked ? picked.phone : ""),
-                        upaBial: getVal("adm-ob-bial").trim() || (picked ? picked.upaBial : ""),
                         section: getVal("adm-ob-section").trim() || (picked ? picked.section : ""),
                         remarks: getVal("adm-ob-remarks").trim(),
                         photo: obPhotoBase64 || (picked && picked.photo) || ""
@@ -2632,11 +2562,9 @@ alter publication supabase_realtime add table public.ktp_members;</pre>
                 $("adm-bc-search").addEventListener("input", renderAdminObAndBc);
                 $("btn-add-bc-manual").addEventListener("click", function () {
                     var name = getVal("adm-bc-manual-name").trim();
-                    var bial = getVal("adm-bc-manual-bial").trim();
                     if (!name) { toast("Enter member name.", "error"); return; }
-                    portalData.branchCommittee.push({ memberId: "manual_" + Date.now(), name: name, upaBial: bial });
+                    portalData.branchCommittee.push({ memberId: "manual_" + Date.now(), name: name });
                     setVal("adm-bc-manual-name", "");
-                    setVal("adm-bc-manual-bial", "");
                     persistData(); renderAll(); toast("Added to Branch Committee.");
                 });
                 $("btn-clear-bc-members").addEventListener("click", function () {
@@ -2646,7 +2574,7 @@ alter publication supabase_realtime add table public.ktp_members;</pre>
                 $("btn-save-bc-members").addEventListener("click", function () {
                     var ids = Array.prototype.map.call(document.querySelectorAll(".bc-chk:checked"), function (c) { return c.value; });
                     var manualEntries = portalData.branchCommittee.filter(function (c) { return String(c.memberId || "").indexOf("manual_") === 0; });
-                    var pickedEntries = portalData.members.filter(function (m) { return ids.indexOf(m.id) !== -1; }).map(function (m) { return { memberId: m.id, name: m.name, upaBial: m.upaBial }; });
+                    var pickedEntries = portalData.members.filter(function (m) { return ids.indexOf(m.id) !== -1; }).map(function (m) { return { memberId: m.id, name: m.name }; });
                     portalData.branchCommittee = pickedEntries.concat(manualEntries);
                     persistData(); renderAll(); toast("Saved Branch Committee.");
                 });
@@ -2798,10 +2726,6 @@ alter publication supabase_realtime add table public.ktp_members;</pre>
                 $("btn-settings-pin-save").addEventListener("click", function () {
                     var p = getVal("set-pin").trim();
                     if (p.length >= 4) { portalData.adminPin = p; setVal("set-pin", ""); persistData(); toast("PIN updated."); }
-                });
-                $("btn-add-bial").addEventListener("click", function () {
-                    var v = getVal("set-new-bial").trim();
-                    if (v) { portalData.upaBials.push(v); setVal("set-new-bial", ""); persistData(); renderAll(); }
                 });
                 $("btn-clear-all-data").addEventListener("click", async function () {
                     portalData.groups = [];
