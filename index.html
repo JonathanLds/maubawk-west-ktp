@@ -10,8 +10,8 @@
         // =========================================================================
         // SUPABASE CONFIG (Replace placeholders for Cloud Live; keep for Local Preview)
         // =========================================================================
-        const SUPABASE_URL = "https://xhtqjnedbfldllfvnzek.supabase.co";
-        const SUPABASE_ANON_KEY = "sb_publishable_uP9wRpM_ihG8aFmcQeCw5w_fMULul9w";
+        const SUPABASE_URL = "YOUR_SUPABASE_URL";
+        const SUPABASE_ANON_KEY = "YOUR_SUPABASE_ANON_KEY";
         const SUPABASE_TABLE = "ktp_portals";
         const SUPABASE_MEMBERS_TABLE = "ktp_members";
         const SUPABASE_ROW_ID = "maubawk_west_main";
@@ -88,7 +88,8 @@
                     houseNo: r.house_no || "",
                     phone: r.phone || "",
                     group: r.ktp_group || "Unassigned",
-                    photo: r.photo || ""
+                    photo: r.photo || "",
+                    createdAt: r.created_at || ""
                 };
             }
 
@@ -239,7 +240,7 @@
                             var memRes = await client
                                 .from(SUPABASE_MEMBERS_TABLE)
                                 .select("*")
-                                .order("created_at", { ascending: false });
+                                .order("created_at", { ascending: true });
                             if (!memRes.error && Array.isArray(memRes.data) && typeof window.applyCloudMembers === "function") {
                                 window.applyCloudMembers(memRes.data.map(rowToMember));
                             }
@@ -2026,10 +2027,36 @@ alter publication supabase_realtime add table public.ktp_members;</pre>
                 );
             }
 
+            function getMemberEntryTimestamp(m) {
+                if (m && m.createdAt) {
+                    var parsed = Date.parse(m.createdAt);
+                    if (!isNaN(parsed)) return parsed;
+                }
+                if (m && m.id) {
+                    var match = String(m.id).match(/^m_(\d+)$/);
+                    if (match) return parseInt(match[1], 10);
+                    var numMatch = String(m.id).match(/^m(\d+)$/);
+                    if (numMatch) return parseInt(numMatch[1], 10);
+                }
+                return 0;
+            }
+
+            function sortMembersOldestFirst(arr) {
+                return arr.map(function (item, idx) {
+                    return { item: item, idx: idx, ts: getMemberEntryTimestamp(item) };
+                }).sort(function (a, b) {
+                    if (a.ts && b.ts && a.ts !== b.ts) return a.ts - b.ts;
+                    return a.idx - b.idx;
+                }).map(function (entry) {
+                    return entry.item;
+                });
+            }
+
             function renderMemberTables() {
+                var orderedMembers = sortMembersOldestFirst(portalData.members);
                 var qM = getVal("main-tbl-search").toLowerCase();
                 var gM = getVal("main-tbl-group");
-                var listM = portalData.members.filter(function (m) {
+                var listM = orderedMembers.filter(function (m) {
                     if (gM && m.group !== gM) return false;
                     if (qM && (m.name || "").toLowerCase().indexOf(qM) === -1) return false;
                     return true;
@@ -2046,7 +2073,7 @@ alter publication supabase_realtime add table public.ktp_members;</pre>
 
                 var qD = getVal("dir-tbl-search").toLowerCase();
                 var gD = getVal("dir-tbl-group");
-                var listD = portalData.members.filter(function (m) {
+                var listD = orderedMembers.filter(function (m) {
                     if (gD && m.group !== gD) return false;
                     if (qD && (m.name || "").toLowerCase().indexOf(qD) === -1) return false;
                     return true;
@@ -2063,7 +2090,7 @@ alter publication supabase_realtime add table public.ktp_members;</pre>
 
                 var qA = getVal("adm-m-search").toLowerCase();
                 var gA = getVal("adm-m-group");
-                var listA = portalData.members.filter(function (m) {
+                var listA = orderedMembers.filter(function (m) {
                     if (gA && m.group !== gA) return false;
                     if (qA && ((m.name || "") + " " + (m.phone || "") + " " + (m.houseNo || "") + " " + (m.section || "")).toLowerCase().indexOf(qA) === -1) return false;
                     return true;
@@ -2309,7 +2336,7 @@ alter publication supabase_realtime add table public.ktp_members;</pre>
 
             window.exportCsvFile = function () {
                 var headers = ["No", "Name", "Father/ Mother", "Gender", "Marital Status", "Section", "House", "Phone", "Group"];
-                var rows = portalData.members.map(function (m, i) {
+                var rows = sortMembersOldestFirst(portalData.members).map(function (m, i) {
                     return [i + 1, m.name, m.parentName, m.gender, m.maritalStatus || "", m.section, m.houseNo, m.phone, m.group]
                         .map(function (v) { return '"' + String(v || "").replace(/"/g, '""') + '"'; }).join(",");
                 });
@@ -2404,13 +2431,14 @@ alter publication supabase_realtime add table public.ktp_members;</pre>
                         section: section,
                         houseNo: house,
                         phone: phone,
-                        photo: uploadedPhotoBase64
+                        photo: uploadedPhotoBase64,
+                        createdAt: new Date().toISOString()
                     };
                     if (window.KTP_CLOUD && window.KTP_CLOUD.enabled && typeof window.KTP_CLOUD.insertMemberToCloud === "function") {
                         var ok = await window.KTP_CLOUD.insertMemberToCloud(newMember);
                         if (!ok) return;
                     }
-                    portalData.members.unshift(newMember);
+                    portalData.members.push(newMember);
                     persistData(true);
                     $("form-self-register").reset();
                     uploadedPhotoBase64 = "";
