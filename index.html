@@ -10,8 +10,8 @@
         // =========================================================================
         // SUPABASE CONFIG (Replace placeholders for Cloud Live; keep for Local Preview)
         // =========================================================================
-        const SUPABASE_URL = "https://xhtqjnedbfldllfvnzek.supabase.co";
-        const SUPABASE_ANON_KEY = "sb_publishable_uP9wRpM_ihG8aFmcQeCw5w_fMULul9w";
+        const SUPABASE_URL = "YOUR_SUPABASE_URL";
+        const SUPABASE_ANON_KEY = "YOUR_SUPABASE_ANON_KEY";
         const SUPABASE_TABLE = "ktp_portals";
         const SUPABASE_MEMBERS_TABLE = "ktp_members";
         const SUPABASE_ROW_ID = "maubawk_west_main";
@@ -62,6 +62,7 @@
                     name: String(m.name || "").trim(),
                     parent_name: String(m.parentName || "").trim(),
                     gender: String(m.gender || "Male"),
+                    marital_status: String(m.maritalStatus || ""),
                     upa_bial: String(m.upaBial || ""),
                     section: String(m.section || "").trim(),
                     house_no: String(m.houseNo || "").trim(),
@@ -72,11 +73,17 @@
             }
 
             function rowToMember(r) {
+                var inferredStatus = r.marital_status || "";
+                if (!inferredStatus && r.name) {
+                    if (/^Pu\.?\s+/i.test(r.name)) inferredStatus = "Married";
+                    else if (/^Tv\.?\s+/i.test(r.name)) inferredStatus = "Unmarried";
+                }
                 return {
                     id: String(r.id),
                     name: r.name || "",
                     parentName: r.parent_name || "",
                     gender: r.gender || "Male",
+                    maritalStatus: inferredStatus,
                     upaBial: r.upa_bial || "",
                     section: r.section || "",
                     houseNo: r.house_no || "",
@@ -566,7 +573,7 @@
         .brand-emblem {
             width: 46px; height: 46px; border-radius: 12px;
             background: transparent;
-            color: #ffffff; display: flex; align-items: center; justify-content: center;
+            color: var(--indigo); display: flex; align-items: center; justify-content: center;
             font-weight: 900; font-size: 0.95rem; flex-shrink: 0; overflow: hidden;
         }
         .brand-emblem img {
@@ -1275,6 +1282,7 @@ create table if not exists public.ktp_members (
   name text not null,
   parent_name text not null,
   gender text not null default 'Male',
+  marital_status text not null default '',
   upa_bial text not null,
   section text not null,
   house_no text not null,
@@ -1283,6 +1291,7 @@ create table if not exists public.ktp_members (
   photo text default '',
   created_at timestamptz not null default now()
 );
+alter table public.ktp_members add column if not exists marital_status text not null default '';
 alter table public.ktp_members enable row level security;
 create policy "Public read ktp_members" on public.ktp_members for select using (true);
 create policy "Public self-register ktp_members" on public.ktp_members for insert with check (
@@ -1376,8 +1385,9 @@ alter publication supabase_realtime add table public.ktp_members;</pre>
                 </div>
                 <div class="fg"><label for="edit-m-name" class="fl">Full Name *</label><input type="text" id="edit-m-name" class="fc"></div>
                 <div class="fg"><label for="edit-m-parent" class="fl">Father/ Mother *</label><input type="text" id="edit-m-parent" class="fc"></div>
-                <div class="grid-2" style="gap: 10px;">
+                <div class="grid-3" style="gap: 10px;">
                     <div class="fg"><label for="edit-m-gender" class="fl">Gender</label><select id="edit-m-gender" class="fc"><option value="Male">Male</option><option value="Female">Female</option></select></div>
+                    <div class="fg"><label for="edit-m-marital" class="fl">Marital Status</label><select id="edit-m-marital" class="fc"><option value="">-- Select --</option><option value="Married">Married</option><option value="Unmarried">Unmarried</option></select></div>
                     <div class="fg"><label for="edit-m-phone" class="fl">Phone *</label><input type="tel" id="edit-m-phone" class="fc"></div>
                 </div>
                 <div class="grid-2" style="gap: 10px;">
@@ -1916,7 +1926,7 @@ alter publication supabase_realtime add table public.ktp_members;</pre>
                     '<div class="sub-card" style="font-size:0.84rem;">' +
                         '<div class="hun-row"><span class="hun-lbl">Father/ Mother:</span><span class="hun-val">' + esc(m.parentName || "-") + '</span></div>' +
                         '<div class="hun-row"><span class="hun-lbl">Gender:</span><span class="hun-val">' + esc(m.gender || "-") + '</span></div>' +
-                        '<div class="hun-row"><span class="hun-lbl">Marital Status:</span><span class="hun-val">' + esc(m.maritalStatus || "-") + '</span></div>' +
+                        '<div class="hun-row"><span class="hun-lbl">Marital Status:</span><span class="hun-val">' + esc(m.maritalStatus || (/^Pu\.?\s+/i.test(m.name || "") ? "Married" : (/^Tv\.?\s+/i.test(m.name || "") ? "Unmarried" : "-"))) + '</span></div>' +
                         '<div class="hun-row"><span class="hun-lbl">Upa Bial:</span><span class="hun-val">' + esc(m.upaBial || "-") + '</span></div>' +
                         '<div class="hun-row"><span class="hun-lbl">Section / House:</span><span class="hun-val">' + esc(m.section || "-") + ' / ' + esc(m.houseNo || "-") + '</span></div>' +
                         '<div class="hun-row"><span class="hun-lbl">Phone:</span><span class="hun-val">' + formatPhoneLink(m.phone, "-") + '</span></div>' +
@@ -1942,6 +1952,7 @@ alter publication supabase_realtime add table public.ktp_members;</pre>
                 setVal("edit-m-name", m.name || "");
                 setVal("edit-m-parent", m.parentName || "");
                 setVal("edit-m-gender", m.gender || "Male");
+                setVal("edit-m-marital", m.maritalStatus || "");
                 setVal("edit-m-phone", m.phone || "");
                 setVal("edit-m-bial", m.upaBial || "");
                 setVal("edit-m-group", m.group || "");
@@ -2363,9 +2374,9 @@ alter publication supabase_realtime add table public.ktp_members;</pre>
             window.syncAndRenderAll = renderAll;
 
             window.exportCsvFile = function () {
-                var headers = ["No", "Name", "Father/ Mother", "Gender", "Upa Bial", "Section", "House", "Phone", "Group"];
+                var headers = ["No", "Name", "Father/ Mother", "Gender", "Marital Status", "Upa Bial", "Section", "House", "Phone", "Group"];
                 var rows = portalData.members.map(function (m, i) {
-                    return [i + 1, m.name, m.parentName, m.gender, m.upaBial, m.section, m.houseNo, m.phone, m.group]
+                    return [i + 1, m.name, m.parentName, m.gender, m.maritalStatus || "", m.upaBial, m.section, m.houseNo, m.phone, m.group]
                         .map(function (v) { return '"' + String(v || "").replace(/"/g, '""') + '"'; }).join(",");
                 });
                 var blob = new Blob(["\ufeff" + [headers.join(",")].concat(rows).join("\r\n")], { type: "text/csv;charset=utf-8;" });
@@ -2493,6 +2504,7 @@ alter publication supabase_realtime add table public.ktp_members;</pre>
                         name: getVal("edit-m-name").trim(),
                         parentName: getVal("edit-m-parent").trim(),
                         gender: getVal("edit-m-gender"),
+                        maritalStatus: getVal("edit-m-marital"),
                         phone: getVal("edit-m-phone").trim(),
                         upaBial: getVal("edit-m-bial"),
                         group: getVal("edit-m-group"),
