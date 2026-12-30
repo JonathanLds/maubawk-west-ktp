@@ -10,8 +10,8 @@
         // =========================================================================
         // SUPABASE CONFIG (Replace placeholders for Cloud Live; keep for Local Preview)
         // =========================================================================
-        const SUPABASE_URL = "https://xhtqjnedbfldllfvnzek.supabase.co";
-        const SUPABASE_ANON_KEY = "sb_publishable_uP9wRpM_ihG8aFmcQeCw5w_fMULul9w";
+        const SUPABASE_URL = "YOUR_SUPABASE_URL";
+        const SUPABASE_ANON_KEY = "YOUR_SUPABASE_ANON_KEY";
         const SUPABASE_TABLE = "ktp_portals";
         const SUPABASE_MEMBERS_TABLE = "ktp_members";
         const SUPABASE_ROW_ID = "maubawk_west_main";
@@ -432,21 +432,15 @@
 
         window.openAdminLoginModal = function () {
             var err1 = $("pin-error-msg");
-            var err2 = $("inline-pin-error-msg");
             if (err1) err1.classList.add("hidden");
-            if (err2) err2.classList.add("hidden");
 
             var cloudActive = Boolean(window.KTP_CLOUD && window.KTP_CLOUD.enabled);
             var modalCloud = $("modal-cloud-auth-fields");
             var modalPin = $("modal-local-pin-fields");
-            var inlineCloud = $("inline-cloud-auth-fields");
-            var inlinePin = $("inline-local-pin-fields");
             var desc = $("admin-login-desc");
 
             if (modalCloud) modalCloud.classList.toggle("hidden", !cloudActive);
             if (modalPin) modalPin.classList.toggle("hidden", cloudActive);
-            if (inlineCloud) inlineCloud.classList.toggle("hidden", !cloudActive);
-            if (inlinePin) inlinePin.classList.toggle("hidden", cloudActive);
             if (desc) {
                 desc.innerHTML = cloudActive
                     ? "Sign in with your <strong>Supabase Admin Email &amp; Password</strong>."
@@ -455,8 +449,6 @@
 
             var modal = $("modal-admin-login");
             if (modal) { modal.classList.add("open"); modal.style.display = "flex"; }
-            var inlineBar = $("inline-admin-unlock-bar");
-            if (inlineBar) { inlineBar.classList.remove("hidden"); inlineBar.style.display = "block"; }
 
             var inp = $(cloudActive ? "admin-email-input" : "admin-pin-input");
             if (inp) {
@@ -468,17 +460,12 @@
         window.closeAdminLoginModal = function () {
             var modal = $("modal-admin-login");
             if (modal) { modal.classList.remove("open"); modal.style.display = "none"; }
-            var inlineBar = $("inline-admin-unlock-bar");
-            if (inlineBar) { inlineBar.classList.add("hidden"); inlineBar.style.display = "none"; }
         };
 
         window.fillDefaultAdminPin = function () {
             setVal("admin-pin-input", "1234");
-            setVal("inline-admin-pin-input", "1234");
             var err1 = $("pin-error-msg");
-            var err2 = $("inline-pin-error-msg");
             if (err1) err1.classList.add("hidden");
-            if (err2) err2.classList.add("hidden");
         };
 
         window.hideModalBox = function (modalId) {
@@ -746,27 +733,6 @@
             </nav>
         </div>
     </header>
-
-    <div id="inline-admin-unlock-bar" class="inline-admin-bar hidden" style="display: none;">
-        <div class="container inline-admin-inner">
-            <div style="font-size: 0.82rem; color: var(--amber);">
-                <strong>🔒 Admin Panel Login:</strong>
-                <span id="inline-pin-error-msg" class="hidden" style="color: var(--rose); font-weight: 800; margin-left: 6px;">Login failed!</span>
-            </div>
-            <form id="form-inline-admin-pin" class="inline-admin-form" onsubmit="if(window.verifyAdminPin){window.verifyAdminPin();}return false;" novalidate>
-                <div id="inline-local-pin-fields" style="display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-                    <input type="password" id="inline-admin-pin-input" class="fc" style="width: 145px; padding: 6px 10px;" autocomplete="off" placeholder="PIN (1234)" onkeydown="if(event.key==='Enter'){event.preventDefault();if(window.verifyAdminPin)window.verifyAdminPin();}">
-                    <button type="button" class="btn btn-light btn-sm" onclick="window.fillDefaultAdminPin()">Fill 1234</button>
-                </div>
-                <div id="inline-cloud-auth-fields" class="hidden" style="display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-                    <input type="email" id="inline-admin-email-input" class="fc" style="width: 185px; padding: 6px 10px;" placeholder="Admin Email">
-                    <input type="password" id="inline-admin-pass-input" class="fc" style="width: 145px; padding: 6px 10px;" placeholder="Password" onkeydown="if(event.key==='Enter'){event.preventDefault();if(window.verifyAdminPin)window.verifyAdminPin();}">
-                </div>
-                <button type="button" class="btn btn-amber btn-sm" onclick="if(window.verifyAdminPin)window.verifyAdminPin()">Unlock Admin Panel</button>
-                <button type="button" class="btn btn-light btn-sm" onclick="window.closeAdminLoginModal()">✕</button>
-            </form>
-        </div>
-    </div>
 
     <main class="main-content">
         <div class="container">
@@ -1706,13 +1672,20 @@ alter publication supabase_realtime add table public.ktp_members;</pre>
             window.verifyAdminPin = async function () {
                 var cloudActive = Boolean(window.KTP_CLOUD && window.KTP_CLOUD.enabled && typeof window.KTP_CLOUD.loginAdminEmail === "function");
                 var err1 = $("pin-error-msg");
-                var err2 = $("inline-pin-error-msg");
+                var unlockBtn = $("btn-modal-unlock");
                 if (err1) err1.classList.add("hidden");
-                if (err2) err2.classList.add("hidden");
 
                 if (cloudActive) {
-                    var emailVal = (getVal("admin-email-input") || getVal("inline-admin-email-input")).trim();
-                    var passVal = (getVal("admin-pass-input") || getVal("inline-admin-pass-input")).trim();
+                    var emailVal = getVal("admin-email-input").trim();
+                    var passVal = getVal("admin-pass-input").trim();
+                    if (!emailVal || !passVal) {
+                        if (err1) {
+                            err1.textContent = "Please enter both your Supabase Admin Email and Password.";
+                            err1.classList.remove("hidden");
+                        }
+                        return;
+                    }
+                    if (unlockBtn) { unlockBtn.disabled = true; unlockBtn.textContent = "Signing in..."; }
                     try {
                         var user = await window.KTP_CLOUD.loginAdminEmail(emailVal, passVal);
                         window.unlockAdminSessionFromCloud(user && user.email ? user.email : emailVal);
@@ -1721,14 +1694,16 @@ alter publication supabase_realtime add table public.ktp_members;</pre>
                         scrollToTopImmediate();
                         toast("Signed in to Supabase Admin Panel!");
                     } catch (authErr) {
-                        if (err1) { err1.textContent = authErr && authErr.message ? authErr.message : "Sign-in failed."; err1.classList.remove("hidden"); }
-                        if (err2) err2.classList.remove("hidden");
-                        toast("Supabase login failed.", "error");
+                        var msg = (authErr && authErr.message) ? authErr.message : "Sign-in failed. Check your email, password, and Supabase Auth settings.";
+                        if (err1) { err1.textContent = msg; err1.classList.remove("hidden"); }
+                        toast(msg, "error");
+                    } finally {
+                        if (unlockBtn) { unlockBtn.disabled = false; unlockBtn.textContent = "Unlock Admin Panel"; }
                     }
                     return;
                 }
 
-                var entered = (getVal("admin-pin-input") || getVal("inline-admin-pin-input")).trim();
+                var entered = getVal("admin-pin-input").trim();
                 var expected = String(portalData.adminPin || "1234").trim();
 
                 if (entered === expected) {
@@ -1746,7 +1721,6 @@ alter publication supabase_realtime add table public.ktp_members;</pre>
                     toast("Admin Panel unlocked!");
                 } else {
                     if (err1) { err1.textContent = "Incorrect PIN. Default PIN is 1234."; err1.classList.remove("hidden"); }
-                    if (err2) err2.classList.remove("hidden");
                     toast("Incorrect PIN (Default: 1234).", "error");
                 }
             };
@@ -2087,8 +2061,8 @@ alter publication supabase_realtime add table public.ktp_members;</pre>
                 setText("main-count-male", maleM);
                 setText("main-count-female", femaleM);
                 setHtml("main-member-tbody", listM.map(function (m, i) {
-                    return '<tr><td>' + (i + 1) + '</td><td><button type="button" class="member-link" onclick="window.openMemberProfile('' + esc(m.id) + '')">' + esc(m.name) + '</button></td><td><span class="badge">' + esc(m.group) + '</span></td>' +
-                        '<td class="admin-only-col ' + (adminUnlocked ? "" : "hidden") + '"><button type="button" class="btn btn-light btn-sm" onclick="window.openEditMemberModal('' + esc(m.id) + '')">Edit</button> <button type="button" class="btn btn-rose btn-sm" onclick="window.deleteMemberRecord('' + esc(m.id) + '')">Del</button></td></tr>';
+                    return '<tr><td>' + (i + 1) + '</td><td><button type="button" class="member-link" onclick="window.openMemberProfile(\'' + esc(m.id) + '\')">' + esc(m.name) + '</button></td><td><span class="badge">' + esc(m.group) + '</span></td>' +
+                        '<td class="admin-only-col ' + (adminUnlocked ? "" : "hidden") + '"><button type="button" class="btn btn-light btn-sm" onclick="window.openEditMemberModal(\'' + esc(m.id) + '\')">Edit</button> <button type="button" class="btn btn-rose btn-sm" onclick="window.deleteMemberRecord(\'' + esc(m.id) + '\')">Del</button></td></tr>';
                 }).join("") || '<tr><td colspan="4" style="text-align:center;color:var(--text-muted);">No members found.</td></tr>');
 
                 var qD = getVal("dir-tbl-search").toLowerCase();
@@ -2106,8 +2080,8 @@ alter publication supabase_realtime add table public.ktp_members;</pre>
                 setText("dir-count-male", maleD);
                 setText("dir-count-female", femaleD);
                 setHtml("dir-member-tbody", listD.map(function (m, i) {
-                    return '<tr><td>' + (i + 1) + '</td><td><button type="button" class="member-link" onclick="window.openMemberProfile('' + esc(m.id) + '')">' + esc(m.name) + '</button></td><td><span class="badge">' + esc(m.group) + '</span></td>' +
-                        '<td class="admin-only-col ' + (adminUnlocked ? "" : "hidden") + '"><button type="button" class="btn btn-light btn-sm" onclick="window.openEditMemberModal('' + esc(m.id) + '')">Edit</button> <button type="button" class="btn btn-rose btn-sm" onclick="window.deleteMemberRecord('' + esc(m.id) + '')">Del</button></td></tr>';
+                    return '<tr><td>' + (i + 1) + '</td><td><button type="button" class="member-link" onclick="window.openMemberProfile(\'' + esc(m.id) + '\')">' + esc(m.name) + '</button></td><td><span class="badge">' + esc(m.group) + '</span></td>' +
+                        '<td class="admin-only-col ' + (adminUnlocked ? "" : "hidden") + '"><button type="button" class="btn btn-light btn-sm" onclick="window.openEditMemberModal(\'' + esc(m.id) + '\')">Edit</button> <button type="button" class="btn btn-rose btn-sm" onclick="window.deleteMemberRecord(\'' + esc(m.id) + '\')">Del</button></td></tr>';
                 }).join("") || '<tr><td colspan="4" style="text-align:center;color:var(--text-muted);">No members found.</td></tr>');
 
                 var qA = getVal("adm-m-search").toLowerCase();
@@ -2121,8 +2095,8 @@ alter publication supabase_realtime add table public.ktp_members;</pre>
                 });
                 setText("adm-m-count", listA.length);
                 setHtml("adm-member-tbody", listA.map(function (m, i) {
-                    return '<tr><td>' + (i + 1) + '</td><td><button type="button" class="member-link" onclick="window.openMemberProfile('' + esc(m.id) + '')">' + esc(m.name) + '</button></td><td>' + esc(m.upaBial || "-") + '</td><td><span class="badge">' + esc(m.group || "Unassigned") + '</span></td><td>' + formatPhoneLink(m.phone, "-") + '</td>' +
-                        '<td><button type="button" class="btn btn-light btn-sm" onclick="window.openEditMemberModal('' + esc(m.id) + '')">Edit</button> <button type="button" class="btn btn-rose btn-sm" onclick="window.deleteMemberRecord('' + esc(m.id) + '')">Delete</button></td></tr>';
+                    return '<tr><td>' + (i + 1) + '</td><td><button type="button" class="member-link" onclick="window.openMemberProfile(\'' + esc(m.id) + '\')">' + esc(m.name) + '</button></td><td>' + esc(m.upaBial || "-") + '</td><td><span class="badge">' + esc(m.group || "Unassigned") + '</span></td><td>' + formatPhoneLink(m.phone, "-") + '</td>' +
+                        '<td><button type="button" class="btn btn-light btn-sm" onclick="window.openEditMemberModal(\'' + esc(m.id) + '\')">Edit</button> <button type="button" class="btn btn-rose btn-sm" onclick="window.deleteMemberRecord(\'' + esc(m.id) + '\')">Delete</button></td></tr>';
                 }).join("") || '<tr><td colspan="6" style="text-align:center;color:var(--text-muted);">No members found.</td></tr>');
             }
 
@@ -2156,7 +2130,7 @@ alter publication supabase_realtime add table public.ktp_members;</pre>
 
                 setHtml("public-subcommittees-container", portalData.subCommittees.map(function (sc) {
                     var mems = (sc.members || []).map(function (m) {
-                        return '<button type="button" class="member-pill" onclick="window.openMemberProfile('' + esc(m.memberId) + '')">' + esc(m.name) + '</button>';
+                        return '<button type="button" class="member-pill" onclick="window.openMemberProfile(\'' + esc(m.memberId) + '\')">' + esc(m.name) + '</button>';
                     }).join("");
                     return '<div class="card"><div class="card-head"><h3 class="card-title">' + esc(sc.name) + '</h3></div><div class="card-body grid-2"><div class="sub-card">' +
                         '<button type="button" class="hun-row hun-row-btn" onclick="window.openSubCommitteeRoleProfile(\'' + esc(sc.id) + '\',\'chairman\')" title="View profile for ' + esc(sc.chairmanName) + '"><span class="hun-lbl">Chairman</span><span class="hun-val">' + esc(sc.chairmanName) + '</span></button>' +
@@ -2170,13 +2144,13 @@ alter publication supabase_realtime add table public.ktp_members;</pre>
                         return '<button type="button" class="hun-row hun-row-btn" onclick="window.openGroupObProfile(\'' + esc(g.id) + '\',\'' + esc(o.id) + '\')" title="View profile for ' + esc(o.name) + '"><span class="hun-lbl">' + esc(o.post) + '</span><span class="hun-val">' + esc(o.name) + '</span></button>';
                     }).join("");
                     var cms = (g.committeeMembers || []).map(function (c) {
-                        return '<button type="button" class="member-pill" onclick="window.openMemberProfile('' + esc(c.memberId) + '')">' + esc(c.name) + '</button>';
+                        return '<button type="button" class="member-pill" onclick="window.openMemberProfile(\'' + esc(c.memberId) + '\')">' + esc(c.name) + '</button>';
                     }).join("");
                     var grpMembers = portalData.members.filter(function (m) { return m.group === g.name; });
                     var maleGrp = grpMembers.filter(function (m) { return String(m.gender || "").toLowerCase() === "male"; }).length;
                     var femaleGrp = grpMembers.filter(function (m) { return String(m.gender || "").toLowerCase() === "female"; }).length;
                     var mems = grpMembers.map(function (m) {
-                        return '<button type="button" class="member-pill" onclick="window.openMemberProfile('' + esc(m.id) + '')">' + esc(m.name) + '</button>';
+                        return '<button type="button" class="member-pill" onclick="window.openMemberProfile(\'' + esc(m.id) + '\')">' + esc(m.name) + '</button>';
                     }).join("");
                     return '<div class="card">' +
                         '<div class="card-head"><h3 class="card-title">' + esc(g.name) + '</h3>' +
@@ -2202,7 +2176,7 @@ alter publication supabase_realtime add table public.ktp_members;</pre>
                     var maleUn = unassignedMembers.filter(function (m) { return String(m.gender || "").toLowerCase() === "male"; }).length;
                     var femaleUn = unassignedMembers.filter(function (m) { return String(m.gender || "").toLowerCase() === "female"; }).length;
                     var unPills = unassignedMembers.map(function (m) {
-                        return '<button type="button" class="member-pill" onclick="window.openMemberProfile('' + esc(m.id) + '')">' + esc(m.name) + '</button>';
+                        return '<button type="button" class="member-pill" onclick="window.openMemberProfile(\'' + esc(m.id) + '\')">' + esc(m.name) + '</button>';
                     }).join("");
                     groupsHtml += '<div class="card"><div class="card-head"><h3 class="card-title">Unassigned Group Members</h3><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;"><div class="gender-counters" aria-label="Unassigned member gender counts"><span class="counter-pill counter-pill-male">Mipa: ' + maleUn + '</span><span class="counter-pill counter-pill-female">Hmeichhia: ' + femaleUn + '</span></div><span class="badge badge-amber">' + unassignedMembers.length + ' Members</span></div></div><div class="card-body"><div class="sub-card"><div class="pill-list">' + unPills + '</div></div></div></div>';
                 }
@@ -2214,7 +2188,7 @@ alter publication supabase_realtime add table public.ktp_members;</pre>
                     var meta = [formatHunruatDate(p.date), formatHunruatTime(p.time)].filter(Boolean).join(" • ");
                     return '<div class="sub-card" style="margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:8px;">' +
                         '<div><strong>' + (i === 0 ? "[Latest] " : "") + esc(p.title) + '</strong><div style="font-size:0.76rem;color:var(--text-muted);">' + esc(meta) + '</div></div>' +
-                        '<button type="button" class="btn btn-rose btn-sm" onclick="window.deleteHunItem('' + esc(p.id) + '')">Del</button></div>';
+                        '<button type="button" class="btn btn-rose btn-sm" onclick="window.deleteHunItem(\'' + esc(p.id) + '\')">Del</button></div>';
                 }).join("") || "<p>No programmes.</p>");
             }
 
@@ -2237,7 +2211,7 @@ alter publication supabase_realtime add table public.ktp_members;</pre>
 
             function renderAdminObAndBc() {
                 setHtml("adm-ob-list", portalData.officeBearers.map(function (o) {
-                    return '<div class="sub-card" style="margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;"><span><strong>' + esc(o.post) + ':</strong> ' + esc(o.name) + '</span><button type="button" class="btn btn-rose btn-sm" onclick="window.delOb('' + esc(o.id) + '')">Del</button></div>';
+                    return '<div class="sub-card" style="margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;"><span><strong>' + esc(o.post) + ':</strong> ' + esc(o.name) + '</span><button type="button" class="btn btn-rose btn-sm" onclick="window.delOb(\'' + esc(o.id) + '\')">Del</button></div>';
                 }).join(""));
                 var q = getVal("adm-bc-search").toLowerCase();
                 var curIds = portalData.branchCommittee.map(function (x) { return x.memberId; });
@@ -2254,8 +2228,8 @@ alter publication supabase_realtime add table public.ktp_members;</pre>
             function renderAdminGroups() {
                 setHtml("adm-groups-pills", portalData.groups.map(function (g) {
                     return '<div class="member-pill"><strong>' + esc(g.name) + '</strong>' +
-                        '<button type="button" class="btn btn-light btn-sm" onclick="window.startRenameGroup('' + esc(g.id) + '')">Rename</button>' +
-                        '<button type="button" class="btn btn-rose btn-sm" onclick="window.delGroup('' + esc(g.id) + '')">Del</button></div>';
+                        '<button type="button" class="btn btn-light btn-sm" onclick="window.startRenameGroup(\'' + esc(g.id) + '\')">Rename</button>' +
+                        '<button type="button" class="btn btn-rose btn-sm" onclick="window.delGroup(\'' + esc(g.id) + '\')">Del</button></div>';
                 }).join(""));
                 var gid = getVal("adm-gcm-group");
                 var grp = portalData.groups.find(function (g) { return g.id === gid; });
@@ -2271,7 +2245,7 @@ alter publication supabase_realtime add table public.ktp_members;</pre>
                 setHtml("adm-groups-overview", portalData.groups.map(function (g) {
                     var obs = (g.officeBearers || []).map(function (o) {
                         return '<span class="member-pill" style="margin:3px;"><strong>' + esc(o.post) + ':</strong> ' + esc(o.name) +
-                            ' <button type="button" onclick="window.delGroupOb('' + esc(g.id) + '','' + esc(o.id) + '')" style="border:none;background:none;color:var(--rose);font-weight:800;cursor:pointer;">✕</button></span>';
+                            ' <button type="button" onclick="window.delGroupOb(\'' + esc(g.id) + '\',\'' + esc(o.id) + '\')" style="border:none;background:none;color:var(--rose);font-weight:800;cursor:pointer;">✕</button></span>';
                     }).join("");
                     return '<div class="sub-card" style="margin-top:10px;"><strong>' + esc(g.name) + '</strong><div style="margin-top:6px;">' + (obs || '<span style="font-size:0.8rem;color:var(--text-muted);">No Group OB assigned</span>') + '</div></div>';
                 }).join(""));
@@ -2310,7 +2284,7 @@ alter publication supabase_realtime add table public.ktp_members;</pre>
                     return '<label style="display:flex;gap:8px;padding:3px 0;align-items:center;"><input type="checkbox" class="sub-m-chk" value="' + esc(m.id) + '"' + (chk ? " checked" : "") + '><span>' + esc(m.name) + (meta ? ' <small style="color:var(--text-muted);">(' + esc(meta) + ')</small>' : '') + '</span></label>';
                 }).join(""));
                 setHtml("adm-sub-list", portalData.subCommittees.map(function (sc) {
-                    return '<div class="sub-card" style="margin-bottom:8px;display:flex;justify-content:space-between;"><span><strong>' + esc(sc.name) + '</strong> (' + esc(sc.chairmanName) + ')</span><button type="button" class="btn btn-rose btn-sm" onclick="window.delSub('' + esc(sc.id) + '')">Del</button></div>';
+                    return '<div class="sub-card" style="margin-bottom:8px;display:flex;justify-content:space-between;"><span><strong>' + esc(sc.name) + '</strong> (' + esc(sc.chairmanName) + ')</span><button type="button" class="btn btn-rose btn-sm" onclick="window.delSub(\'' + esc(sc.id) + '\')">Del</button></div>';
                 }).join(""));
             }
             window.delSub = function (id) { portalData.subCommittees = portalData.subCommittees.filter(function (x) { return x.id !== id; }); persistData(); renderAll(); };
@@ -2373,8 +2347,7 @@ alter publication supabase_realtime add table public.ktp_members;</pre>
                     return [i + 1, m.name, m.parentName, m.gender, m.upaBial, m.section, m.houseNo, m.phone, m.group]
                         .map(function (v) { return '"' + String(v || "").replace(/"/g, '""') + '"'; }).join(",");
                 });
-                var blob = new Blob(["﻿" + [headers.join(",")].concat(rows).join("
-")], { type: "text/csv;charset=utf-8;" });
+                var blob = new Blob(["\ufeff" + [headers.join(",")].concat(rows).join("\r\n")], { type: "text/csv;charset=utf-8;" });
                 var url = URL.createObjectURL(blob);
                 var a = document.createElement("a");
                 a.href = url;
