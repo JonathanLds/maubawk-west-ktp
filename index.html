@@ -10,8 +10,8 @@
         // =========================================================================
         // SUPABASE CONFIG (Replace placeholders for Cloud Live; keep for Local Preview)
         // =========================================================================
-        const SUPABASE_URL = "https://xhtqjnedbfldllfvnzek.supabase.co";
-        const SUPABASE_ANON_KEY = "sb_publishable_uP9wRpM_ihG8aFmcQeCw5w_fMULul9w";
+        const SUPABASE_URL = "YOUR_SUPABASE_URL";
+        const SUPABASE_ANON_KEY = "YOUR_SUPABASE_ANON_KEY";
         const SUPABASE_TABLE = "ktp_portals";
         const SUPABASE_MEMBERS_TABLE = "ktp_members";
         const SUPABASE_ROW_ID = "maubawk_west_main";
@@ -63,6 +63,7 @@
                     parent_name: String(m.parentName || "").trim(),
                     gender: String(m.gender || "Male"),
                     marital_status: String(m.maritalStatus || ""),
+                    dual_member: String(m.dualMember || ""),
                     upa_bial: "",
                     section: String(m.section || "").trim(),
                     house_no: String(m.houseNo || "").trim(),
@@ -84,6 +85,7 @@
                     parentName: r.parent_name || "",
                     gender: r.gender || "Male",
                     maritalStatus: inferredStatus,
+                    dualMember: r.dual_member || "",
                     section: r.section || "",
                     houseNo: r.house_no || "",
                     phone: r.phone || "",
@@ -475,6 +477,22 @@
             if (err1) err1.classList.add("hidden");
         };
 
+        window.setDualMemberChoice = function (prefix, val) {
+            var inputId = prefix === "edit" ? "edit-m-dual" : "reg-dual-member";
+            var yesBtn = $(prefix === "edit" ? "btn-edit-dual-yes" : "btn-reg-dual-yes");
+            var noBtn = $(prefix === "edit" ? "btn-edit-dual-no" : "btn-reg-dual-no");
+            var clean = (val === "Yes" || val === "No") ? val : "";
+            setVal(inputId, clean);
+            if (yesBtn) {
+                yesBtn.classList.toggle("active-yes", clean === "Yes");
+                yesBtn.setAttribute("aria-pressed", clean === "Yes" ? "true" : "false");
+            }
+            if (noBtn) {
+                noBtn.classList.toggle("active-no", clean === "No");
+                noBtn.setAttribute("aria-pressed", clean === "No" ? "true" : "false");
+            }
+        };
+
         window.hideModalBox = function (modalId) {
             var m = $(modalId);
             if (m) { m.classList.remove("open"); m.style.display = "none"; }
@@ -653,6 +671,30 @@
         .btn-emerald { background: #059669; color: #ffffff; }
         .btn-rose { background: #e11d48; color: #ffffff; }
         .btn-light { background: var(--surface-2); border-color: var(--border); color: var(--text-2); }
+        .dual-toggle-group { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+        .dual-opt-btn {
+            padding: 9px 12px;
+            border-radius: 10px;
+            border: 1px solid var(--border);
+            background: var(--surface-2);
+            color: var(--text-2);
+            font-size: 0.84rem;
+            font-weight: 700;
+            font-family: inherit;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+        .dual-opt-btn:hover { border-color: var(--indigo); color: var(--text); }
+        .dual-opt-btn.active-yes {
+            background: var(--emerald);
+            border-color: var(--emerald);
+            color: #ffffff;
+        }
+        .dual-opt-btn.active-no {
+            background: var(--indigo);
+            border-color: var(--indigo);
+            color: #ffffff;
+        }
         .fg { margin-bottom: 12px; }
         .fl { display: block; font-size: 0.78rem; font-weight: 700; color: var(--text-2); margin-bottom: 5px; }
         .req { color: var(--rose); }
@@ -797,9 +839,19 @@
                                     <input type="tel" id="reg-phone" class="fc" placeholder="e.g., 9862012345">
                                 </div>
                             </div>
-                            <div class="fg">
-                                <label for="reg-group" class="fl">KṬP Group <span class="req">*</span></label>
-                                <select id="reg-group" class="fc"></select>
+                            <div class="grid-2" style="gap: 10px;">
+                                <div class="fg">
+                                    <label for="reg-group" class="fl">KṬP Group <span class="req">*</span></label>
+                                    <select id="reg-group" class="fc"></select>
+                                </div>
+                                <div class="fg">
+                                    <label class="fl">Dual Member <span class="req">*</span></label>
+                                    <input type="hidden" id="reg-dual-member" value="">
+                                    <div class="dual-toggle-group" role="group" aria-label="Dual Member">
+                                        <button type="button" id="btn-reg-dual-yes" class="dual-opt-btn" onclick="window.setDualMemberChoice('reg', 'Yes')">Yes</button>
+                                        <button type="button" id="btn-reg-dual-no" class="dual-opt-btn" onclick="window.setDualMemberChoice('reg', 'No')">No</button>
+                                    </div>
+                                </div>
                             </div>
                             <div class="grid-2" style="gap: 10px;">
                                 <div class="fg">
@@ -1256,6 +1308,7 @@ create table if not exists public.ktp_members (
   parent_name text not null,
   gender text not null default 'Male',
   marital_status text not null default '',
+  dual_member text not null default '',
   upa_bial text not null default '',
   section text not null,
   house_no text not null,
@@ -1265,6 +1318,7 @@ create table if not exists public.ktp_members (
   created_at timestamptz not null default now()
 );
 alter table public.ktp_members add column if not exists marital_status text not null default '';
+alter table public.ktp_members add column if not exists dual_member text not null default '';
 alter table public.ktp_members enable row level security;
 create policy "Public read ktp_members" on public.ktp_members for select using (true);
 create policy "Public self-register ktp_members" on public.ktp_members for insert with check (
@@ -1363,7 +1417,17 @@ alter publication supabase_realtime add table public.ktp_members;</pre>
                     <div class="fg"><label for="edit-m-marital" class="fl">Marital Status</label><select id="edit-m-marital" class="fc"><option value="">-- Select --</option><option value="Married">Married</option><option value="Unmarried">Unmarried</option></select></div>
                     <div class="fg"><label for="edit-m-phone" class="fl">Phone *</label><input type="tel" id="edit-m-phone" class="fc"></div>
                 </div>
-                <div class="fg"><label for="edit-m-group" class="fl">KṬP Group *</label><select id="edit-m-group" class="fc"></select></div>
+                <div class="grid-2" style="gap: 10px;">
+                    <div class="fg"><label for="edit-m-group" class="fl">KṬP Group *</label><select id="edit-m-group" class="fc"></select></div>
+                    <div class="fg">
+                        <label class="fl">Dual Member</label>
+                        <input type="hidden" id="edit-m-dual" value="">
+                        <div class="dual-toggle-group" role="group" aria-label="Edit Dual Member">
+                            <button type="button" id="btn-edit-dual-yes" class="dual-opt-btn" onclick="window.setDualMemberChoice('edit', 'Yes')">Yes</button>
+                            <button type="button" id="btn-edit-dual-no" class="dual-opt-btn" onclick="window.setDualMemberChoice('edit', 'No')">No</button>
+                        </div>
+                    </div>
+                </div>
                 <div class="grid-2" style="gap: 10px;">
                     <div class="fg"><label for="edit-m-section" class="fl">Section *</label><input type="text" id="edit-m-section" class="fc"></div>
                     <div class="fg"><label for="edit-m-house" class="fl">House No. *</label><input type="text" id="edit-m-house" class="fc"></div>
@@ -1893,6 +1957,7 @@ alter publication supabase_realtime add table public.ktp_members;</pre>
                         '<div class="hun-row"><span class="hun-lbl">Father/ Mother:</span><span class="hun-val">' + esc(m.parentName || "-") + '</span></div>' +
                         '<div class="hun-row"><span class="hun-lbl">Gender:</span><span class="hun-val">' + esc(m.gender || "-") + '</span></div>' +
                         '<div class="hun-row"><span class="hun-lbl">Marital Status:</span><span class="hun-val">' + esc(m.maritalStatus || (/^Pu\.?\s+/i.test(m.name || "") ? "Married" : (/^Tv\.?\s+/i.test(m.name || "") ? "Unmarried" : "-"))) + '</span></div>' +
+                        '<div class="hun-row"><span class="hun-lbl">Dual Member:</span><span class="hun-val">' + esc(m.dualMember || "-") + '</span></div>' +
                         '<div class="hun-row"><span class="hun-lbl">Section / House:</span><span class="hun-val">' + esc(m.section || "-") + ' / ' + esc(m.houseNo || "-") + '</span></div>' +
                         '<div class="hun-row"><span class="hun-lbl">Phone:</span><span class="hun-val">' + formatPhoneLink(m.phone, "-") + '</span></div>' +
                     '</div>'
@@ -1920,6 +1985,7 @@ alter publication supabase_realtime add table public.ktp_members;</pre>
                 setVal("edit-m-marital", m.maritalStatus || "");
                 setVal("edit-m-phone", m.phone || "");
                 setVal("edit-m-group", m.group || "");
+                window.setDualMemberChoice("edit", m.dualMember || "");
                 setVal("edit-m-section", m.section || "");
                 setVal("edit-m-house", m.houseNo || "");
                 editPhotoBase64 = m.photo || "";
@@ -2335,9 +2401,9 @@ alter publication supabase_realtime add table public.ktp_members;</pre>
             window.syncAndRenderAll = renderAll;
 
             window.exportCsvFile = function () {
-                var headers = ["No", "Name", "Father/ Mother", "Gender", "Marital Status", "Section", "House", "Phone", "Group"];
+                var headers = ["No", "Name", "Father/ Mother", "Gender", "Marital Status", "Dual Member", "Section", "House", "Phone", "Group"];
                 var rows = sortMembersOldestFirst(portalData.members).map(function (m, i) {
-                    return [i + 1, m.name, m.parentName, m.gender, m.maritalStatus || "", m.section, m.houseNo, m.phone, m.group]
+                    return [i + 1, m.name, m.parentName, m.gender, m.maritalStatus || "", m.dualMember || "", m.section, m.houseNo, m.phone, m.group]
                         .map(function (v) { return '"' + String(v || "").replace(/"/g, '""') + '"'; }).join(",");
                 });
                 var blob = new Blob(["\ufeff" + [headers.join(",")].concat(rows).join("\r\n")], { type: "text/csv;charset=utf-8;" });
@@ -2412,11 +2478,12 @@ alter publication supabase_realtime add table public.ktp_members;</pre>
                     var parent = getVal("reg-parent").trim();
                     var gender = getVal("reg-gender").trim();
                     var maritalStatus = getVal("reg-marital").trim();
+                    var dualMember = getVal("reg-dual-member").trim();
                     var phone = getVal("reg-phone").trim();
                     var section = getVal("reg-section").trim();
                     var house = getVal("reg-house").trim();
-                    if (!rawName || !parent || !gender || !maritalStatus || !phone || !section || !house) {
-                        var errMsg = !gender ? "Please select Gender." : (!maritalStatus ? "Please select Married or Unmarried." : "Fill all required fields.");
+                    if (!rawName || !parent || !gender || !maritalStatus || !dualMember || !phone || !section || !house) {
+                        var errMsg = !gender ? "Please select Gender." : (!maritalStatus ? "Please select Married or Unmarried." : (!dualMember ? "Please select Dual Member (Yes or No)." : "Fill all required fields."));
                         toast(errMsg, "error");
                         return;
                     }
@@ -2427,6 +2494,7 @@ alter publication supabase_realtime add table public.ktp_members;</pre>
                         parentName: parent,
                         gender: gender,
                         maritalStatus: maritalStatus,
+                        dualMember: dualMember,
                         group: getVal("reg-group"),
                         section: section,
                         houseNo: house,
@@ -2441,6 +2509,7 @@ alter publication supabase_realtime add table public.ktp_members;</pre>
                     portalData.members.push(newMember);
                     persistData(true);
                     $("form-self-register").reset();
+                    window.setDualMemberChoice("reg", "");
                     uploadedPhotoBase64 = "";
                     setText("reg-avatar-preview", "📷");
                     if (remReg) remReg.classList.add("hidden");
@@ -2449,7 +2518,13 @@ alter publication supabase_realtime add table public.ktp_members;</pre>
                     renderAll(); toast("Member registered!");
                 });
 
-                $("btn-reset-reg").addEventListener("click", function () { $("form-self-register").reset(); });
+                $("btn-reset-reg").addEventListener("click", function () {
+                    $("form-self-register").reset();
+                    window.setDualMemberChoice("reg", "");
+                    uploadedPhotoBase64 = "";
+                    setText("reg-avatar-preview", "📷");
+                    if (remReg) remReg.classList.add("hidden");
+                });
 
                 ["main-tbl-search", "dir-tbl-search", "adm-m-search"].forEach(function (id) {
                     var el = $(id); if (el) el.addEventListener("input", renderMemberTables);
@@ -2468,6 +2543,7 @@ alter publication supabase_realtime add table public.ktp_members;</pre>
                         maritalStatus: getVal("edit-m-marital"),
                         phone: getVal("edit-m-phone").trim(),
                         group: getVal("edit-m-group"),
+                        dualMember: getVal("edit-m-dual"),
                         section: getVal("edit-m-section").trim(),
                         houseNo: getVal("edit-m-house").trim(),
                         photo: editPhotoBase64
