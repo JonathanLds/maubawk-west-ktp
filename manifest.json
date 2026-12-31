@@ -1,7 +1,7 @@
 {
   "name": "Maubawk West Branch KṬP",
-  "short_name": "Maubawk West KṬP",
-  "description": "Branch Management & Directory portal for Maubawk West Branch KṬP.",
+  "short_name": "Maubawk KṬP",
+  "description": "Branch Management &amp; Directory portal for Maubawk West Branch KṬP.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
