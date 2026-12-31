@@ -1,0 +1,2868 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Maubawk West Branch KṬP</title>
+    <link rel="icon" type="image/png" href="./logo.png">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script>
+        // =========================================================================
+        // SUPABASE CONFIG (Replace placeholders for Cloud Live; keep for Local Preview)
+        // =========================================================================
+        const SUPABASE_URL = "YOUR_SUPABASE_URL";
+        const SUPABASE_ANON_KEY = "YOUR_SUPABASE_ANON_KEY";
+        const SUPABASE_TABLE = "ktp_portals";
+        const SUPABASE_MEMBERS_TABLE = "ktp_members";
+        const SUPABASE_ROW_ID = "maubawk_west_main";
+
+        (function () {
+            var isConfigured = false;
+            try {
+                isConfigured = Boolean(
+                    typeof SUPABASE_URL === "string" &&
+                    typeof SUPABASE_ANON_KEY === "string" &&
+                    SUPABASE_URL.trim() &&
+                    SUPABASE_ANON_KEY.trim() &&
+                    SUPABASE_URL.indexOf("YOUR_SUPABASE_URL") === -1 &&
+                    SUPABASE_ANON_KEY.indexOf("YOUR_SUPABASE_ANON_KEY") === -1 &&
+                    window.supabase &&
+                    typeof window.supabase.createClient === "function"
+                );
+            } catch (e) {
+                isConfigured = false;
+            }
+
+            window.KTP_CLOUD = {
+                enabled: isConfigured,
+                connected: false,
+                syncing: false,
+                userEmail: "",
+                lastSync: "",
+                error: "",
+                saveToCloud: null,
+                pullFromCloud: null,
+                insertMemberToCloud: null,
+                updateMemberInCloud: null,
+                deleteMemberInCloud: null,
+                syncAllMembersToCloud: null,
+                loginAdminEmail: null,
+                logoutAdmin: null
+            };
+
+            function refreshCloudUi() {
+                if (typeof window.updateCloudStatusBadge === "function") {
+                    window.updateCloudStatusBadge();
+                }
+            }
+
+            function memberToRow(m) {
+                return {
+                    id: String(m.id),
+                    name: String(m.name || "").trim(),
+                    parent_name: String(m.parentName || "").trim(),
+                    gender: String(m.gender || "Male"),
+                    marital_status: String(m.maritalStatus || ""),
+                    dual_member: String(m.dualMember || ""),
+                    upa_bial: "",
+                    section: String(m.section || "").trim(),
+                    house_no: String(m.houseNo || "").trim(),
+                    phone: String(m.phone || "").trim(),
+                    ktp_group: String(m.group || "Unassigned"),
+                    photo: String(m.photo || "")
+                };
+            }
+
+            function rowToMember(r) {
+                var inferredStatus = r.marital_status || "";
+                if (!inferredStatus && r.name) {
+                    if (/^Pu\.?\s+/i.test(r.name)) inferredStatus = "Married";
+                    else if (/^Tv\.?\s+/i.test(r.name)) inferredStatus = "Unmarried";
+                }
+                return {
+                    id: String(r.id),
+                    name: r.name || "",
+                    parentName: r.parent_name || "",
+                    gender: r.gender || "Male",
+                    maritalStatus: inferredStatus,
+                    dualMember: r.dual_member || "",
+                    section: r.section || "",
+                    houseNo: r.house_no || "",
+                    phone: r.phone || "",
+                    group: r.ktp_group || "Unassigned",
+                    photo: r.photo || "",
+                    createdAt: r.created_at || ""
+                };
+            }
+
+            if (isConfigured) {
+                try {
+                    var client = window.supabase.createClient(SUPABASE_URL.trim(), SUPABASE_ANON_KEY.trim(), {
+                        auth: { persistSession: true, autoRefreshToken: true }
+                    });
+
+                    window.KTP_CLOUD.saveToCloud = async function (dataObj) {
+                        window.KTP_CLOUD.syncing = true;
+                        window.KTP_CLOUD.error = "";
+                        refreshCloudUi();
+                        try {
+                            var portalOnly = Object.assign({}, dataObj);
+                            delete portalOnly.members;
+                            var res = await client
+                                .from(SUPABASE_TABLE)
+                                .upsert(
+                                    { id: SUPABASE_ROW_ID, payload: portalOnly, updated_at: new Date().toISOString() },
+                                    { onConflict: "id" }
+                                );
+                            if (res.error) throw res.error;
+                            window.KTP_CLOUD.connected = true;
+                            window.KTP_CLOUD.lastSync = new Date().toLocaleTimeString();
+                        } catch (err) {
+                            window.KTP_CLOUD.error = err && err.message ? err.message : "Cloud write failed";
+                            if (typeof window.showToastMsg === "function") {
+                                window.showToastMsg("Cloud portal save failed: " + window.KTP_CLOUD.error, "error");
+                            }
+                        } finally {
+                            window.KTP_CLOUD.syncing = false;
+                            refreshCloudUi();
+                        }
+                    };
+
+                    window.KTP_CLOUD.insertMemberToCloud = async function (memberObj) {
+                        window.KTP_CLOUD.syncing = true;
+                        window.KTP_CLOUD.error = "";
+                        refreshCloudUi();
+                        try {
+                            var res = await client
+                                .from(SUPABASE_MEMBERS_TABLE)
+                                .insert(memberToRow(memberObj));
+                            if (res.error) throw res.error;
+                            window.KTP_CLOUD.connected = true;
+                            window.KTP_CLOUD.lastSync = new Date().toLocaleTimeString();
+                            return true;
+                        } catch (err) {
+                            window.KTP_CLOUD.error = err && err.message ? err.message : "Registration sync failed";
+                            if (typeof window.showToastMsg === "function") {
+                                window.showToastMsg("Cloud registration error: " + window.KTP_CLOUD.error, "error");
+                            }
+                            return false;
+                        } finally {
+                            window.KTP_CLOUD.syncing = false;
+                            refreshCloudUi();
+                        }
+                    };
+
+                    window.KTP_CLOUD.updateMemberInCloud = async function (memberObj) {
+                        window.KTP_CLOUD.syncing = true;
+                        window.KTP_CLOUD.error = "";
+                        refreshCloudUi();
+                        try {
+                            var row = memberToRow(memberObj);
+                            var id = row.id;
+                            delete row.id;
+                            var res = await client
+                                .from(SUPABASE_MEMBERS_TABLE)
+                                .update(row)
+                                .eq("id", id);
+                            if (res.error) throw res.error;
+                            window.KTP_CLOUD.connected = true;
+                            window.KTP_CLOUD.lastSync = new Date().toLocaleTimeString();
+                            return true;
+                        } catch (err) {
+                            window.KTP_CLOUD.error = err && err.message ? err.message : "Member update failed";
+                            if (typeof window.showToastMsg === "function") {
+                                window.showToastMsg("Admin update required: " + window.KTP_CLOUD.error, "error");
+                            }
+                            return false;
+                        } finally {
+                            window.KTP_CLOUD.syncing = false;
+                            refreshCloudUi();
+                        }
+                    };
+
+                    window.KTP_CLOUD.deleteMemberInCloud = async function (memberId) {
+                        window.KTP_CLOUD.syncing = true;
+                        window.KTP_CLOUD.error = "";
+                        refreshCloudUi();
+                        try {
+                            var res = await client
+                                .from(SUPABASE_MEMBERS_TABLE)
+                                .delete()
+                                .eq("id", String(memberId));
+                            if (res.error) throw res.error;
+                            window.KTP_CLOUD.connected = true;
+                            window.KTP_CLOUD.lastSync = new Date().toLocaleTimeString();
+                            return true;
+                        } catch (err) {
+                            window.KTP_CLOUD.error = err && err.message ? err.message : "Member delete failed";
+                            if (typeof window.showToastMsg === "function") {
+                                window.showToastMsg("Admin delete required: " + window.KTP_CLOUD.error, "error");
+                            }
+                            return false;
+                        } finally {
+                            window.KTP_CLOUD.syncing = false;
+                            refreshCloudUi();
+                        }
+                    };
+
+                    window.KTP_CLOUD.syncAllMembersToCloud = async function (membersList) {
+                        if (!Array.isArray(membersList) || !membersList.length) return;
+                        window.KTP_CLOUD.syncing = true;
+                        refreshCloudUi();
+                        try {
+                            var rows = membersList.map(memberToRow);
+                            var res = await client
+                                .from(SUPABASE_MEMBERS_TABLE)
+                                .upsert(rows, { onConflict: "id" });
+                            if (res.error) throw res.error;
+                            window.KTP_CLOUD.connected = true;
+                            window.KTP_CLOUD.lastSync = new Date().toLocaleTimeString();
+                        } catch (err) {
+                            window.KTP_CLOUD.error = err && err.message ? err.message : "Members sync failed";
+                        } finally {
+                            window.KTP_CLOUD.syncing = false;
+                            refreshCloudUi();
+                        }
+                    };
+
+                    window.KTP_CLOUD.pullFromCloud = async function () {
+                        window.KTP_CLOUD.syncing = true;
+                        refreshCloudUi();
+                        try {
+                            var portalRes = await client
+                                .from(SUPABASE_TABLE)
+                                .select("payload")
+                                .eq("id", SUPABASE_ROW_ID)
+                                .maybeSingle();
+                            if (portalRes.error) throw portalRes.error;
+                            if (portalRes.data && portalRes.data.payload && typeof window.applyCloudPayload === "function") {
+                                window.applyCloudPayload(portalRes.data.payload);
+                            }
+
+                            var memRes = await client
+                                .from(SUPABASE_MEMBERS_TABLE)
+                                .select("*")
+                                .order("created_at", { ascending: true });
+                            if (!memRes.error && Array.isArray(memRes.data) && typeof window.applyCloudMembers === "function") {
+                                window.applyCloudMembers(memRes.data.map(rowToMember));
+                            }
+
+                            window.KTP_CLOUD.connected = true;
+                            window.KTP_CLOUD.lastSync = new Date().toLocaleTimeString();
+                        } catch (err) {
+                            window.KTP_CLOUD.error = err && err.message ? err.message : "Pull failed";
+                        } finally {
+                            window.KTP_CLOUD.syncing = false;
+                            refreshCloudUi();
+                        }
+                    };
+
+                    window.KTP_CLOUD.loginAdminEmail = async function (email, password) {
+                        var res = await client.auth.signInWithPassword({ email: email, password: password });
+                        if (res.error) throw res.error;
+                        window.KTP_CLOUD.userEmail = (res.data && res.data.user && res.data.user.email) || email;
+                        refreshCloudUi();
+                        return res.data.user;
+                    };
+
+                    window.KTP_CLOUD.logoutAdmin = async function () {
+                        try { await client.auth.signOut(); } catch (e) {}
+                        window.KTP_CLOUD.userEmail = "";
+                        refreshCloudUi();
+                    };
+
+                    client.auth.getSession().then(function (resp) {
+                        var user = resp && resp.data && resp.data.session && resp.data.session.user;
+                        if (user && typeof window.unlockAdminSessionFromCloud === "function") {
+                            window.unlockAdminSessionFromCloud(user.email || "Admin");
+                        }
+                        refreshCloudUi();
+                    }).catch(function () {});
+
+                    window.KTP_CLOUD.pullFromCloud().catch(function () {});
+
+                    client
+                        .channel("ktp-portals-realtime")
+                        .on(
+                            "postgres_changes",
+                            { event: "*", schema: "public", table: SUPABASE_TABLE, filter: "id=eq." + SUPABASE_ROW_ID },
+                            function (payload) {
+                                var row = payload && (payload.new || payload.record);
+                                if (row && row.payload && typeof window.applyCloudPayload === "function") {
+                                    window.applyCloudPayload(row.payload);
+                                    window.KTP_CLOUD.connected = true;
+                                    window.KTP_CLOUD.lastSync = new Date().toLocaleTimeString();
+                                    refreshCloudUi();
+                                }
+                            }
+                        )
+                        .on(
+                            "postgres_changes",
+                            { event: "*", schema: "public", table: SUPABASE_MEMBERS_TABLE },
+                            function () {
+                                if (typeof window.KTP_CLOUD.pullFromCloud === "function") {
+                                    window.KTP_CLOUD.pullFromCloud();
+                                }
+                            }
+                        )
+                        .subscribe(function (status) {
+                            window.KTP_CLOUD.connected = status === "SUBSCRIBED";
+                            refreshCloudUi();
+                        });
+                } catch (e) {
+                    window.KTP_CLOUD.enabled = false;
+                    window.KTP_CLOUD.error = e && e.message ? e.message : "Supabase init failed";
+                }
+            }
+
+            window.addEventListener("DOMContentLoaded", refreshCloudUi);
+        })();
+    </script>
+    <script>
+        (function () {
+            try {
+                var savedTheme = localStorage.getItem("ktp_portal_theme_v1");
+                if (savedTheme === "dark" || savedTheme === "light") {
+                    document.documentElement.setAttribute("data-theme", savedTheme);
+                }
+            } catch (e) {}
+        })();
+
+        window.isAdmin = false;
+
+        function $(id) { return document.getElementById(id); }
+        function setText(id, val) { var el = $(id); if (el) el.textContent = String(val === null || val === undefined ? "" : val); }
+        function setHtml(id, val) { var el = $(id); if (el) el.innerHTML = String(val === null || val === undefined ? "" : val); }
+        function getVal(id) { var el = $(id); return el ? String(el.value || "") : ""; }
+        function setVal(id, val) { var el = $(id); if (el) el.value = String(val === null || val === undefined ? "" : val); }
+
+        function scrollToTopImmediate() {
+            try {
+                if (document.activeElement && typeof document.activeElement.blur === "function") {
+                    document.activeElement.blur();
+                }
+            } catch (e) {}
+            try { window.scrollTo({ top: 0, left: 0, behavior: "instant" }); } catch (e) {
+                try { window.scrollTo(0, 0); } catch (e2) {}
+            }
+            document.documentElement.scrollTop = 0;
+            document.body.scrollTop = 0;
+        }
+
+        window.updateThemeToggleButton = function () {
+            var btn = $("btn-theme-toggle");
+            if (!btn) return;
+            var isDark = document.documentElement.getAttribute("data-theme") === "dark";
+            var label = isDark ? "Switch to Light Mode" : "Switch to Dark Mode";
+            btn.textContent = isDark ? "☀️" : "🌙";
+            btn.title = label;
+            btn.setAttribute("aria-label", label);
+        };
+
+        window.togglePortalTheme = function () {
+            var isDark = document.documentElement.getAttribute("data-theme") === "dark";
+            var next = isDark ? "light" : "dark";
+            document.documentElement.setAttribute("data-theme", next);
+            try { localStorage.setItem("ktp_portal_theme_v1", next); } catch (e) {}
+            window.updateThemeToggleButton();
+        };
+
+        window.syncPrimaryNavVisibility = function (tabId) {
+            var mainNav = $("primary-main-nav");
+            if (!mainNav) return;
+            if (tabId === "tab-admin") {
+                mainNav.classList.add("hidden");
+                mainNav.style.display = "none";
+            } else {
+                mainNav.classList.remove("hidden");
+                mainNav.style.display = "flex";
+            }
+        };
+
+        window.openMainTab = function (tabId) {
+            var panels = document.querySelectorAll(".tab-panel");
+            for (var i = 0; i < panels.length; i++) {
+                panels[i].classList.remove("active");
+                panels[i].style.display = "none";
+            }
+            var target = $(tabId);
+            if (target) {
+                target.classList.add("active");
+                target.style.display = "block";
+            }
+            window.syncPrimaryNavVisibility(tabId);
+            var navBtns = document.querySelectorAll(".nav-btn[data-tab]");
+            for (var j = 0; j < navBtns.length; j++) {
+                if (navBtns[j].getAttribute("data-tab") === tabId) {
+                    navBtns[j].classList.add("active");
+                } else {
+                    navBtns[j].classList.remove("active");
+                }
+            }
+            if (tabId === "tab-admin") {
+                scrollToTopImmediate();
+            }
+            if (typeof window.syncAndRenderAll === "function") {
+                window.syncAndRenderAll();
+            }
+            if (tabId === "tab-admin") {
+                scrollToTopImmediate();
+            }
+        };
+
+        window.goToMainHomePage = function () {
+            window.openMainTab("tab-main");
+            scrollToTopImmediate();
+        };
+
+        window.openAdminSub = function (subId) {
+            var panels = document.querySelectorAll(".asub-panel");
+            for (var i = 0; i < panels.length; i++) {
+                panels[i].classList.remove("active");
+                panels[i].style.display = "none";
+            }
+            var target = $(subId);
+            if (target) {
+                target.classList.add("active");
+                target.style.display = "block";
+            }
+            var btns = document.querySelectorAll(".asub-btn[data-asub]");
+            for (var j = 0; j < btns.length; j++) {
+                if (btns[j].getAttribute("data-asub") === subId) {
+                    btns[j].classList.add("active");
+                } else {
+                    btns[j].classList.remove("active");
+                }
+            }
+            if (typeof window.onAdminSubOpened === "function") {
+                window.onAdminSubOpened(subId);
+            }
+        };
+
+        window.openAdminLoginModal = function () {
+            var err1 = $("pin-error-msg");
+            if (err1) err1.classList.add("hidden");
+
+            var cloudActive = Boolean(window.KTP_CLOUD && window.KTP_CLOUD.enabled);
+            var modalCloud = $("modal-cloud-auth-fields");
+            var modalPin = $("modal-local-pin-fields");
+            var desc = $("admin-login-desc");
+
+            if (modalCloud) modalCloud.classList.toggle("hidden", !cloudActive);
+            if (modalPin) modalPin.classList.toggle("hidden", cloudActive);
+            if (desc) {
+                desc.innerHTML = cloudActive
+                    ? "Sign in with your <strong>Supabase Admin Email &amp; Password</strong>."
+                    : "Enter the Branch Admin PIN (Default: <strong>1234</strong>) to unlock Admin controls.";
+            }
+
+            var modal = $("modal-admin-login");
+            if (modal) { modal.classList.add("open"); modal.style.display = "flex"; }
+
+            var inp = $(cloudActive ? "admin-email-input" : "admin-pin-input");
+            if (inp) {
+                if (!cloudActive) inp.value = "";
+                try { inp.focus({ preventScroll: true }); } catch (e) { try { inp.focus(); } catch (e2) {} }
+            }
+        };
+
+        window.closeAdminLoginModal = function () {
+            var modal = $("modal-admin-login");
+            if (modal) { modal.classList.remove("open"); modal.style.display = "none"; }
+        };
+
+        window.fillDefaultAdminPin = function () {
+            setVal("admin-pin-input", "1234");
+            var err1 = $("pin-error-msg");
+            if (err1) err1.classList.add("hidden");
+        };
+
+        window.setDualMemberChoice = function (prefix, val) {
+            var inputId = prefix === "edit" ? "edit-m-dual" : "reg-dual-member";
+            var yesBtn = $(prefix === "edit" ? "btn-edit-dual-yes" : "btn-reg-dual-yes");
+            var noBtn = $(prefix === "edit" ? "btn-edit-dual-no" : "btn-reg-dual-no");
+            var clean = (val === "Yes" || val === "No") ? val : "";
+            setVal(inputId, clean);
+            if (yesBtn) {
+                yesBtn.classList.toggle("active-yes", clean === "Yes");
+                yesBtn.setAttribute("aria-pressed", clean === "Yes" ? "true" : "false");
+            }
+            if (noBtn) {
+                noBtn.classList.toggle("active-no", clean === "No");
+                noBtn.setAttribute("aria-pressed", clean === "No" ? "true" : "false");
+            }
+        };
+
+        window.hideModalBox = function (modalId) {
+            var m = $(modalId);
+            if (m) { m.classList.remove("open"); m.style.display = "none"; }
+        };
+
+        window.exitAdminMode = function () {
+            window.isAdmin = false;
+            if (typeof window._syncInternalAdminLock === "function") {
+                window._syncInternalAdminLock(false);
+            }
+            try { sessionStorage.removeItem("ktp_admin_session_v1"); } catch (e) {}
+            if (window.KTP_CLOUD && typeof window.KTP_CLOUD.logoutAdmin === "function") {
+                window.KTP_CLOUD.logoutAdmin();
+            }
+
+            var navAdmin = $("nav-btn-admin");
+            if (navAdmin) { navAdmin.classList.add("hidden"); navAdmin.style.display = "none"; }
+            window.closeAdminLoginModal();
+
+            var footerBtn = $("footer-admin-btn");
+            if (footerBtn) {
+                footerBtn.textContent = "🔒 Admin Login";
+                footerBtn.classList.remove("active-admin");
+            }
+
+            window.openMainTab("tab-main");
+            scrollToTopImmediate();
+            if (typeof window.syncAndRenderAll === "function") window.syncAndRenderAll();
+            if (typeof window.showToastMsg === "function") window.showToastMsg("Exited Admin Panel.");
+        };
+
+        window.handleFooterAdminClick = function () {
+            if (window.isAdmin) {
+                window.exitAdminMode();
+            } else {
+                window.openAdminLoginModal();
+            }
+        };
+    </script>
+    <style>
+        :root {
+            --bg: #f1f5f9;
+            --surface: #ffffff;
+            --surface-2: #f8fafc;
+            --border: #e2e8f0;
+            --text: #0f172a;
+            --text-2: #334155;
+            --text-muted: #64748b;
+            --indigo: #4f46e5;
+            --indigo-hover: #4338ca;
+            --indigo-soft: #eef2ff;
+            --amber: #d97706;
+            --amber-soft: #fef3c7;
+            --emerald: #059669;
+            --emerald-soft: #d1fae5;
+            --rose: #e11d48;
+            --rose-soft: #ffe4e6;
+            --shadow: 0 4px 16px -4px rgba(15, 23, 42, 0.08);
+            --radius: 14px;
+        }
+        html[data-theme="dark"] {
+            --bg: #0b1120;
+            --surface: #111827;
+            --surface-2: #1e293b;
+            --border: #334155;
+            --text: #f8fafc;
+            --text-2: #cbd5e1;
+            --text-muted: #94a3b8;
+            --indigo: #6366f1;
+            --indigo-hover: #818cf8;
+            --indigo-soft: rgba(99, 102, 241, 0.16);
+            --amber: #fbbf24;
+            --amber-soft: rgba(245, 158, 11, 0.18);
+            --emerald: #34d399;
+            --emerald-soft: rgba(16, 185, 129, 0.16);
+            --rose: #fb7185;
+            --rose-soft: rgba(244, 63, 94, 0.18);
+            --shadow: 0 8px 24px -4px rgba(0, 0, 0, 0.45);
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            line-height: 1.5;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+        .hidden { display: none !important; }
+        .container { width: 100%; max-width: 1180px; margin: 0 auto; padding: 0 16px; }
+        .site-header { position: sticky; top: 0; z-index: 40; background: var(--surface); border-bottom: 1px solid var(--border); box-shadow: var(--shadow); }
+        .header-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; flex-wrap: wrap; }
+        .brand-wrap { display: flex; align-items: center; gap: 12px; cursor: pointer; user-select: none; }
+        .brand-emblem {
+            width: 46px; height: 46px; border-radius: 12px;
+            background: transparent;
+            color: var(--indigo); display: flex; align-items: center; justify-content: center;
+            font-weight: 900; font-size: 0.95rem; flex-shrink: 0; overflow: hidden;
+        }
+        .brand-emblem img {
+            width: 100%; height: 100%; object-fit: cover; display: block;
+        }
+        .brand-title { margin: 0; font-size: 1.15rem; font-weight: 800; color: var(--text); }
+        .brand-sub { margin: 1px 0 0; font-size: 0.78rem; color: var(--text-muted); font-weight: 500; }
+        .header-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+        .btn-icon-only { width: 32px; height: 32px; padding: 0; font-size: 1rem; line-height: 1; }
+        input[type="file"].fc {
+            padding: 0;
+            font-size: 0.78rem;
+            color: var(--text-2);
+            background: var(--surface-2);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            overflow: hidden;
+            cursor: pointer;
+        }
+        input[type="file"].fc::file-selector-button {
+            margin-right: 10px;
+            padding: 8px 13px;
+            border: none;
+            border-right: 1px solid var(--border);
+            background: var(--indigo-soft);
+            color: var(--indigo);
+            font-family: inherit;
+            font-size: 0.78rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: background 0.15s ease, color 0.15s ease;
+        }
+        input[type="file"].fc::file-selector-button:hover {
+            background: var(--indigo);
+            color: #ffffff;
+        }
+        input[type="file"].fc::-webkit-file-upload-button {
+            margin-right: 10px;
+            padding: 8px 13px;
+            border: none;
+            border-right: 1px solid var(--border);
+            background: var(--indigo-soft);
+            color: var(--indigo);
+            font-family: inherit;
+            font-size: 0.78rem;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .main-nav { display: flex; align-items: center; gap: 6px; padding: 8px 0 12px; overflow-x: auto; }
+        .nav-btn {
+            display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 10px;
+            border: 1px solid var(--border); background: var(--surface-2); color: var(--text-2);
+            font-size: 0.82rem; font-weight: 700; cursor: pointer; white-space: nowrap;
+        }
+        .nav-btn.active { background: var(--indigo); border-color: var(--indigo); color: #ffffff; }
+        .nav-pill { padding: 1px 7px; border-radius: 999px; font-size: 0.72rem; font-weight: 800; background: rgba(15, 23, 42, 0.08); }
+        .nav-btn.active .nav-pill { background: rgba(255, 255, 255, 0.24); color: #ffffff; }
+        .nav-btn-admin { background: var(--amber-soft); border-color: var(--amber); color: var(--amber); }
+        .nav-btn-admin.active { background: var(--amber); color: #ffffff; }
+        .inline-admin-bar { background: var(--amber-soft); border-bottom: 1px solid var(--amber); padding: 10px 0; }
+        .inline-admin-inner { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+        .inline-admin-form { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+        .main-content { flex: 1; padding: 20px 0 36px; }
+        .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; margin-bottom: 18px; }
+        .card-head { padding: 14px 18px; border-bottom: 1px solid var(--border); background: var(--surface-2); display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+        .card-head-centered { justify-content: center; text-align: center; }
+        .card-title { margin: 0; font-size: 1rem; font-weight: 800; color: var(--text); }
+        .card-body { padding: 18px; }
+        .grid-main { display: grid; grid-template-columns: 1fr 1.25fr; gap: 18px; align-items: start; }
+        .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+        .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+        @media (max-width: 900px) { .grid-main, .grid-2, .grid-3 { grid-template-columns: 1fr; } }
+        .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 9px 15px; border-radius: 10px; border: 1px solid transparent; font-size: 0.82rem; font-weight: 700; cursor: pointer; }
+        .btn-sm { padding: 6px 11px; font-size: 0.76rem; border-radius: 8px; }
+        .btn-indigo { background: var(--indigo); color: #ffffff; }
+        .btn-amber { background: #d97706; color: #ffffff; }
+        .btn-emerald { background: #059669; color: #ffffff; }
+        .btn-rose { background: #e11d48; color: #ffffff; }
+        .btn-light { background: var(--surface-2); border-color: var(--border); color: var(--text-2); }
+        .dual-toggle-group { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+        .dual-opt-btn {
+            padding: 9px 12px;
+            border-radius: 10px;
+            border: 1px solid var(--border);
+            background: var(--surface-2);
+            color: var(--text-2);
+            font-size: 0.84rem;
+            font-weight: 700;
+            font-family: inherit;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+        .dual-opt-btn:hover { border-color: var(--indigo); color: var(--text); }
+        .dual-opt-btn.active-yes {
+            background: var(--emerald);
+            border-color: var(--emerald);
+            color: #ffffff;
+        }
+        .dual-opt-btn.active-no {
+            background: var(--indigo);
+            border-color: var(--indigo);
+            color: #ffffff;
+        }
+        .fg { margin-bottom: 12px; }
+        .fl { display: block; font-size: 0.78rem; font-weight: 700; color: var(--text-2); margin-bottom: 5px; }
+        .req { color: var(--rose); }
+        .fc { width: 100%; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font-size: 0.84rem; font-family: inherit; }
+        .hun-card { background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+        .hun-title { margin: 0 0 6px; font-size: 1.08rem; font-weight: 800; color: var(--indigo); text-align: center; }
+        .hun-meta { text-align: center; font-size: 0.82rem; font-weight: 600; color: var(--text-2); margin-bottom: 14px; }
+        .hun-blocks-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; }
+        .hun-block-box { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 12px; }
+        .hun-block-heading { margin: 0 0 8px; font-size: 0.82rem; font-weight: 800; color: var(--amber); text-transform: uppercase; border-bottom: 1px solid var(--border); padding-bottom: 5px; }
+        .hun-row { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; font-size: 0.83rem; border-bottom: 1px dashed var(--border); }
+        .hun-row-btn { width: 100%; background: none; border: none; padding: 4px 0; cursor: pointer; text-align: left; font-family: inherit; }
+        .hun-row-btn:hover .hun-val { color: var(--indigo); text-decoration: underline; }
+        .hun-row:last-child { border-bottom: none; }
+        .hun-lbl { color: var(--text-muted); font-weight: 600; }
+        .hun-val { color: var(--text); font-weight: 700; text-align: right; }
+        .table-wrap { overflow-x: auto; }
+        table.ktp-table { width: 100%; border-collapse: collapse; font-size: 0.83rem; }
+        table.ktp-table th { text-align: left; padding: 10px 12px; background: var(--surface-2); color: var(--text-2); font-weight: 800; border-bottom: 1px solid var(--border); white-space: nowrap; }
+        table.ktp-table td { padding: 10px 12px; border-bottom: 1px solid var(--border); color: var(--text); vertical-align: middle; }
+        .member-link { background: none; border: none; padding: 0; color: var(--indigo); font-weight: 700; font-size: 0.85rem; cursor: pointer; text-align: left; }
+        a.phone-link { color: var(--indigo); font-weight: 700; text-decoration: none; border-bottom: 1px dashed var(--indigo); cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: rgba(79, 70, 229, 0.2); }
+        .phone-wrap { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+        .phone-copy-btn { padding: 1px 6px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text-muted); font-size: 0.7rem; font-weight: 700; cursor: pointer; }
+        .phone-copy-btn:hover { color: var(--text); border-color: var(--indigo); }
+        a.phone-link:hover { color: var(--indigo-hover); }
+        .badge { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 0.72rem; font-weight: 700; background: var(--indigo-soft); color: var(--indigo); }
+        .badge-amber { background: var(--amber-soft); color: var(--amber); }
+        .badge-emerald { background: var(--emerald-soft); color: var(--emerald); }
+        .gender-counters { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+        .counter-pill { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px; font-size: 0.72rem; font-weight: 800; border: 1px solid var(--border); background: var(--surface); color: var(--text-2); }
+        .counter-pill-male { background: var(--indigo-soft); border-color: rgba(79, 70, 229, 0.28); color: var(--indigo); }
+        .counter-pill-female { background: var(--rose-soft); border-color: rgba(225, 29, 72, 0.28); color: var(--rose); }
+        .sub-card { background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; padding: 14px; }
+        .pill-list { display: flex; flex-wrap: wrap; gap: 8px; }
+        .member-pill { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); font-size: 0.8rem; font-weight: 600; cursor: pointer; }
+        .asub-nav { display: flex; gap: 6px; padding: 12px 18px; background: var(--surface-2); border-bottom: 1px solid var(--border); overflow-x: auto; }
+        .asub-btn { padding: 7px 13px; border-radius: 9px; border: 1px solid var(--border); background: var(--surface); color: var(--text-2); font-size: 0.79rem; font-weight: 700; cursor: pointer; white-space: nowrap; }
+        .asub-btn.active { background: var(--amber); border-color: var(--amber); color: #ffffff; }
+        .asub-panel { padding: 18px; }
+        .modal-mask { position: fixed; inset: 0; z-index: 60; background: rgba(15, 23, 42, 0.6); display: none; align-items: center; justify-content: center; padding: 16px; }
+        .modal-mask.open { display: flex; }
+        .modal-dialog { width: 100%; max-width: 480px; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; max-height: 90vh; display: flex; flex-direction: column; }
+        .modal-content { padding: 18px; overflow-y: auto; }
+        .avatar-circle { width: 52px; height: 52px; border-radius: 50%; background: var(--indigo-soft); color: var(--indigo); font-weight: 800; font-size: 1.1rem; display: flex; align-items: center; justify-content: center; overflow: hidden; flex-shrink: 0; border: 2px solid var(--border); }
+        .avatar-circle img { width: 100%; height: 100%; object-fit: cover; }
+        .alert-banner { padding: 10px 14px; border-radius: 10px; background: var(--emerald-soft); border: 1px solid var(--emerald); color: var(--emerald); font-size: 0.82rem; font-weight: 700; margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+        .site-footer { background: var(--surface); border-top: 1px solid var(--border); padding: 16px 0; margin-top: auto; }
+        .site-footer .container { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 10px; }
+        .footer-text { margin: 0; font-size: 0.8rem; color: var(--text-muted); }
+        .footer-admin-btn { padding: 7px 14px; border-radius: 9px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text-2); font-size: 0.78rem; font-weight: 700; cursor: pointer; }
+        .footer-admin-btn.active-admin { background: var(--rose-soft); border-color: var(--rose); color: var(--rose); }
+        .toast-box { position: fixed; bottom: 20px; right: 20px; z-index: 80; background: #0f172a; color: #ffffff; padding: 11px 16px; border-radius: 10px; font-size: 0.82rem; font-weight: 700; opacity: 0; pointer-events: none; transform: translateY(10px); transition: all 0.2s ease; }
+        .toast-box.show { opacity: 1; transform: translateY(0); }
+        .toast-box.error { background: #be123c; }
+    </style>
+</head>
+<body>
+    <header class="site-header">
+        <div class="container">
+            <div class="header-top">
+                <div class="brand-wrap" role="button" tabindex="0" title="Go to Main Page"
+                    onclick="window.goToMainHomePage()"
+                    onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window.goToMainHomePage();}">
+                    <div class="brand-emblem"><img src="./logo.png" alt="Maubawk West Branch KṬP Logo" onerror="this.remove();this.parentNode.textContent='KṬP';"></div>
+                    <div>
+                        <h1 id="hdr-branch-name" class="brand-title">Maubawk West Branch KṬP</h1>
+                        <p class="brand-sub">Branch Management &amp; Directory</p>
+                    </div>
+                </div>
+                <div class="header-actions">
+                    <span id="cloud-status-pill" class="badge badge-amber" style="padding: 6px 11px; font-size: 0.76rem;">🟡 Local Preview Mode</span>
+                    <button type="button" id="btn-export-csv" class="btn btn-light btn-sm" onclick="if(window.exportCsvFile)window.exportCsvFile()">📥 Export CSV</button>
+                    <button type="button" id="btn-theme-toggle" class="btn btn-light btn-sm btn-icon-only" title="Switch to Dark Mode" aria-label="Switch to Dark Mode" onclick="window.togglePortalTheme()">🌙</button>
+                </div>
+            </div>
+            <nav id="primary-main-nav" class="main-nav" aria-label="Primary Navigation">
+                <button type="button" class="nav-btn active" data-tab="tab-main" onclick="window.openMainTab('tab-main')">Main Page</button>
+                <button type="button" class="nav-btn" data-tab="tab-directory" onclick="window.openMainTab('tab-directory')">Member Directory <span id="nav-count-members" class="nav-pill">0</span></button>
+                <button type="button" class="nav-btn" data-tab="tab-branch-ob" onclick="window.openMainTab('tab-branch-ob')">Branch OB <span id="nav-count-ob" class="nav-pill">0</span></button>
+                <button type="button" class="nav-btn" data-tab="tab-branch-committee" onclick="window.openMainTab('tab-branch-committee')">Branch Committee <span id="nav-count-committee" class="nav-pill">0</span></button>
+                <button type="button" class="nav-btn" data-tab="tab-subcommittees" onclick="window.openMainTab('tab-subcommittees')">Sub-Committees <span id="nav-count-sub" class="nav-pill">0</span></button>
+                <button type="button" class="nav-btn" data-tab="tab-groups" onclick="window.openMainTab('tab-groups')">Groups <span id="nav-count-groups" class="nav-pill">0</span></button>
+                <button type="button" id="nav-btn-admin" class="nav-btn nav-btn-admin hidden" style="display: none;" data-tab="tab-admin" onclick="window.openMainTab('tab-admin')">🔒 Admin Panel</button>
+            </nav>
+        </div>
+    </header>
+
+    <main class="main-content">
+        <div class="container">
+            <section id="tab-main" class="tab-panel active" style="display: block;">
+                <div class="card">
+                    <div class="card-head card-head-centered">
+                        <h2 class="card-title">KṬP Hun Ruat</h2>
+                    </div>
+                    <div id="main-hunruat-container" class="card-body"></div>
+                </div>
+
+                <div class="grid-main">
+                    <div class="card">
+                        <div class="card-head"><h3 class="card-title">Member Self-Registration</h3></div>
+                        <form id="form-self-register" onsubmit="return false;" novalidate class="card-body">
+                            <div id="reg-success-alert" class="alert-banner hidden">
+                                <span id="reg-success-msg">Member registered!</span>
+                                <button type="button" class="btn btn-light btn-sm" onclick="$('reg-success-alert').classList.add('hidden')">✕</button>
+                            </div>
+                            <div class="fg" style="display: flex; align-items: center; gap: 12px;">
+                                <div id="reg-avatar-preview" class="avatar-circle">📷</div>
+                                <div style="flex: 1;">
+                                    <label for="reg-photo-file" class="fl">Profile Photo (Optional)</label>
+                                    <input type="file" id="reg-photo-file" accept="image/*" class="fc" >
+                                    <button type="button" id="btn-remove-reg-photo" class="btn btn-light btn-sm hidden" style="margin-top: 4px; color: var(--rose);">Remove Photo</button>
+                                </div>
+                            </div>
+                            <div class="fg">
+                                <label for="reg-name" class="fl">Full Name <span class="req">*</span></label>
+                                <input type="text" id="reg-name" class="fc" placeholder="e.g., Lalrinmawia">
+                            </div>
+                            <div class="fg">
+                                <label for="reg-parent" class="fl">Pa / Nu Hming (Parent Name) <span class="req">*</span></label>
+                                <input type="text" id="reg-parent" class="fc" placeholder="e.g., Pu Vanlalruata">
+                            </div>
+                            <div class="grid-3" style="gap: 10px;">
+                                <div class="fg">
+                                    <label for="reg-gender" class="fl">Gender <span class="req">*</span></label>
+                                    <select id="reg-gender" class="fc" required>
+                                        <option value="">-- Select Gender --</option>
+                                        <option value="Male">Male (Mipa)</option>
+                                        <option value="Female">Female (Hmeichhia)</option>
+                                    </select>
+                                </div>
+                                <div class="fg">
+                                    <label for="reg-marital" class="fl">Marital Status <span class="req">*</span></label>
+                                    <select id="reg-marital" class="fc" required>
+                                        <option value="">-- Select Status --</option>
+                                        <option value="Married">Married</option>
+                                        <option value="Unmarried">Unmarried</option>
+                                    </select>
+                                </div>
+                                <div class="fg">
+                                    <label for="reg-phone" class="fl">Phone No. <span class="req">*</span></label>
+                                    <input type="tel" id="reg-phone" class="fc" placeholder="e.g., 9862012345">
+                                </div>
+                            </div>
+                            <div class="grid-2" style="gap: 10px;">
+                                <div class="fg">
+                                    <label for="reg-group" class="fl">KṬP Group <span class="req">*</span></label>
+                                    <select id="reg-group" class="fc"></select>
+                                </div>
+                                <div class="fg">
+                                    <label class="fl">Dual Member <span class="req">*</span></label>
+                                    <input type="hidden" id="reg-dual-member" value="">
+                                    <div class="dual-toggle-group" role="group" aria-label="Dual Member">
+                                        <button type="button" id="btn-reg-dual-yes" class="dual-opt-btn" onclick="window.setDualMemberChoice('reg', 'Yes')">Yes</button>
+                                        <button type="button" id="btn-reg-dual-no" class="dual-opt-btn" onclick="window.setDualMemberChoice('reg', 'No')">No</button>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="grid-2" style="gap: 10px;">
+                                <div class="fg">
+                                    <label for="reg-section" class="fl">Veng / Section <span class="req">*</span></label>
+                                    <input type="text" id="reg-section" class="fc" placeholder="e.g., Venglai">
+                                </div>
+                                <div class="fg">
+                                    <label for="reg-house" class="fl">House No. <span class="req">*</span></label>
+                                    <input type="text" id="reg-house" class="fc" placeholder="e.g., MW-42">
+                                </div>
+                            </div>
+                            <div style="display: flex; gap: 10px; margin-top: 6px;">
+                                <button type="button" id="btn-reg-submit" class="btn btn-indigo" style="flex: 1;">Register Member</button>
+                                <button type="button" id="btn-reset-reg" class="btn btn-light">Clear</button>
+                            </div>
+                        </form>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-head">
+                            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                                <h3 class="card-title">Live Member Directory (<span id="main-tbl-count">0</span>)</h3>
+                                <div class="gender-counters" aria-label="Live member gender counts">
+                                    <span class="counter-pill counter-pill-male">Mipa: <span id="main-count-male">0</span></span>
+                                    <span class="counter-pill counter-pill-female">Hmeichhia: <span id="main-count-female">0</span></span>
+                                </div>
+                            </div>
+                            <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                                <input type="text" id="main-tbl-search" class="fc" style="width: 155px; padding: 5px 9px; font-size: 0.78rem;" placeholder="Search name...">
+                                <select id="main-tbl-group" class="fc" style="width: 145px; padding: 5px 8px; font-size: 0.78rem;"></select>
+                            </div>
+                        </div>
+                        <div class="table-wrap">
+                            <table class="ktp-table">
+                                <thead>
+                                    <tr>
+                                        <th style="width: 48px;">#</th>
+                                        <th>Name</th>
+                                        <th>KṬP Group</th>
+                                        <th class="admin-only-col hidden">Admin</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="main-member-tbody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section id="tab-directory" class="tab-panel" style="display: none;">
+                <div class="card">
+                    <div class="card-head">
+                        <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                            <h2 class="card-title">Member Directory (<span id="dir-tbl-count">0</span>)</h2>
+                            <div class="gender-counters" aria-label="Member gender counts">
+                                <span class="counter-pill counter-pill-male">Mipa: <span id="dir-count-male">0</span></span>
+                                <span class="counter-pill counter-pill-female">Hmeichhia: <span id="dir-count-female">0</span></span>
+                            </div>
+                        </div>
+                        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                            <input type="text" id="dir-tbl-search" class="fc" style="width: 180px; padding: 6px 10px;" placeholder="Search name...">
+                            <select id="dir-tbl-group" class="fc" style="width: 165px; padding: 6px 10px;"></select>
+                        </div>
+                    </div>
+                    <div class="table-wrap">
+                        <table class="ktp-table">
+                            <thead>
+                                <tr>
+                                    <th style="width: 48px;">#</th>
+                                    <th>Member Name</th>
+                                    <th>KṬP Group</th>
+                                    <th class="admin-only-col hidden">Admin</th>
+                                </tr>
+                            </thead>
+                            <tbody id="dir-member-tbody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <section id="tab-branch-ob" class="tab-panel" style="display: none;">
+                <div class="card">
+                    <div class="card-head">
+                        <div>
+                            <h2 class="card-title">Branch Office Bearers (Branch OB)</h2>
+                            <p id="ob-term-subtitle" style="margin: 2px 0 0; font-size: 0.78rem; color: var(--text-muted);"></p>
+                        </div>
+                    </div>
+                    <div id="public-ob-grid" class="card-body grid-3"></div>
+                </div>
+            </section>
+
+            <section id="tab-branch-committee" class="tab-panel" style="display: none;">
+                <div class="card">
+                    <div class="card-head">
+                        <div>
+                            <h2 class="card-title">Branch Committee Members</h2>
+                            <p id="bc-term-subtitle" style="margin: 2px 0 0; font-size: 0.78rem; color: var(--text-muted);"></p>
+                        </div>
+                    </div>
+                    <div id="public-bc-container" class="card-body"></div>
+                </div>
+            </section>
+
+            <section id="tab-subcommittees" class="tab-panel" style="display: none;">
+                <div id="public-subcommittees-container"></div>
+            </section>
+
+            <section id="tab-groups" class="tab-panel" style="display: none;">
+                <div id="public-groups-container"></div>
+            </section>
+
+            <section id="tab-admin" class="tab-panel" style="display: none;">
+                <div class="card">
+                    <div class="card-head" style="background: var(--amber-soft);">
+                        <div>
+                            <h2 class="card-title" style="color: var(--amber);">🔒 Branch Admin Control Panel</h2>
+                            <p style="margin: 2px 0 0; font-size: 0.78rem; color: var(--text-2);">All updates save immediately and sync live across the portal.</p>
+                        </div>
+                        <button type="button" class="btn btn-rose btn-sm" onclick="window.exitAdminMode()">Exit Admin</button>
+                    </div>
+
+                    <div class="asub-nav">
+                        <button type="button" class="asub-btn active" data-asub="asub-hunruat" onclick="window.openAdminSub('asub-hunruat')">1. KṬP Hun Ruat</button>
+                        <button type="button" class="asub-btn" data-asub="asub-ob" onclick="window.openAdminSub('asub-ob')">2. Branch OB &amp; Committee</button>
+                        <button type="button" class="asub-btn" data-asub="asub-members" onclick="window.openAdminSub('asub-members')">3. Members</button>
+                        <button type="button" class="asub-btn" data-asub="asub-subcommittees" onclick="window.openAdminSub('asub-subcommittees')">4. Sub-Committees</button>
+                        <button type="button" class="asub-btn" data-asub="asub-groups" onclick="window.openAdminSub('asub-groups')">5. Groups &amp; Group OB</button>
+                        <button type="button" class="asub-btn" data-asub="asub-settings" onclick="window.openAdminSub('asub-settings')">6. Settings &amp; PIN</button>
+                    </div>
+
+                    <div id="asub-hunruat" class="asub-panel active" style="display: block;">
+                        <div class="grid-2">
+                            <div class="card">
+                                <div class="card-head">
+                                    <h3 id="adm-hun-form-title" class="card-title">Create KṬP Hun Ruat</h3>
+                                    <button type="button" id="btn-cancel-hun-edit" class="btn btn-light btn-sm hidden" style="color: var(--rose);">Cancel Edit</button>
+                                </div>
+                                <form id="form-admin-hunruat" onsubmit="return false;" novalidate class="card-body">
+                                    <input type="hidden" id="adm-hun-edit-id">
+                                    <div class="fg">
+                                        <label for="adm-hun-title" class="fl">Programme Title <span class="req">*</span></label>
+                                        <input type="text" id="adm-hun-title" class="fc" placeholder="e.g., Thawhṭanni Zan KṬP Inkhawm">
+                                    </div>
+                                    <div class="grid-2" style="gap: 10px;">
+                                        <div class="fg"><label for="adm-hun-date" class="fl">Date</label><input type="date" id="adm-hun-date" class="fc"></div>
+                                        <div class="fg"><label for="adm-hun-time" class="fl">Time</label><input type="time" id="adm-hun-time" class="fc"></div>
+                                    </div>
+                                    <div class="fg">
+                                        <label for="adm-hun-sub" class="fl">Venue / Note</label>
+                                        <input type="text" id="adm-hun-sub" class="fc" placeholder="e.g., Biak Inpui, Maubawk West">
+                                    </div>
+                                    <div class="fg">
+                                        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;">
+                                            <label class="fl" style="margin: 0;">Programme Sections &amp; Chanvo</label>
+                                            <button type="button" id="btn-add-hun-block" class="btn btn-light btn-sm">+ Add Section</button>
+                                        </div>
+                                        <div id="adm-hun-blocks-editor"></div>
+                                    </div>
+                                    <div class="fg">
+                                        <label for="adm-hun-footer" class="fl">Footer Note</label>
+                                        <input type="text" id="adm-hun-footer" class="fc" placeholder="e.g., Member zawng zawng inkhawm vek turin kan insawm e.">
+                                    </div>
+                                    <div style="display: flex; gap: 8px;">
+                                        <button type="button" id="btn-hun-save" class="btn btn-indigo" style="flex: 1;">Publish KṬP Hun Ruat</button>
+                                        <button type="button" id="btn-hun-reset" class="btn btn-light">Clear</button>
+                                    </div>
+                                </form>
+                            </div>
+                            <div class="card">
+                                <div class="card-head"><h3 class="card-title">Published KṬP Hun Ruat List</h3></div>
+                                <div id="adm-hun-list" class="card-body"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="asub-ob" class="asub-panel" style="display: none;">
+                        <div class="grid-2">
+                            <div class="card">
+                                <div class="card-head">
+                                    <h3 id="adm-ob-form-title" class="card-title">Assign Branch Office Bearer</h3>
+                                    <button type="button" id="btn-cancel-ob-edit" class="btn btn-light btn-sm hidden" style="color: var(--rose);">Cancel Edit</button>
+                                </div>
+                                <form id="form-admin-ob" onsubmit="return false;" novalidate class="card-body">
+                                    <input type="hidden" id="adm-ob-edit-id">
+                                    <div class="fg">
+                                        <label for="adm-ob-post" class="fl">Executive Post</label>
+                                        <select id="adm-ob-post" class="fc">
+                                            <option value="Leader">Leader</option>
+                                            <option value="Assistant Leader">Assistant Leader</option>
+                                            <option value="Secretary">Secretary</option>
+                                            <option value="Assistant Secretary">Assistant Secretary</option>
+                                            <option value="Treasurer">Treasurer</option>
+                                            <option value="Finance Secretary">Finance Secretary</option>
+                                            <option value="Custom">Custom Post...</option>
+                                        </select>
+                                    </div>
+                                    <div id="adm-ob-custom-post-wrap" class="fg hidden">
+                                        <label for="adm-ob-custom-post" class="fl">Custom Post Title <span class="req">*</span></label>
+                                        <input type="text" id="adm-ob-custom-post" class="fc" placeholder="e.g., Adviser / Ex-Officio">
+                                    </div>
+                                    <div class="fg">
+                                        <label for="adm-ob-member-search" class="fl">Search Registered Member</label>
+                                        <input type="text" id="adm-ob-member-search" class="fc" placeholder="Type name, phone, or section...">
+                                    </div>
+                                    <div class="fg">
+                                        <label for="adm-ob-member-pick" class="fl">Quick Pick Registered Member</label>
+                                        <select id="adm-ob-member-pick" class="fc"></select>
+                                    </div>
+                                    <div class="fg" style="display: flex; align-items: center; gap: 12px;">
+                                        <div id="adm-ob-avatar-preview" class="avatar-circle">📷</div>
+                                        <div style="flex: 1;">
+                                            <label for="adm-ob-photo-file" class="fl">Profile Photo (Optional)</label>
+                                            <input type="file" id="adm-ob-photo-file" accept="image/*" class="fc" >
+                                            <button type="button" id="btn-remove-ob-photo" class="btn btn-light btn-sm hidden" style="margin-top: 4px; color: var(--rose);">Remove Photo</button>
+                                        </div>
+                                    </div>
+                                    <div class="grid-2" style="gap: 10px;">
+                                        <div class="fg"><label for="adm-ob-name" class="fl">Full Name *</label><input type="text" id="adm-ob-name" class="fc"></div>
+                                        <div class="fg"><label for="adm-ob-phone" class="fl">Phone No.</label><input type="tel" id="adm-ob-phone" class="fc"></div>
+                                    </div>
+                                    <div class="fg"><label for="adm-ob-section" class="fl">Veng / Section</label><input type="text" id="adm-ob-section" class="fc"></div>
+                                    <div class="fg"><label for="adm-ob-remarks" class="fl">Remarks</label><input type="text" id="adm-ob-remarks" class="fc"></div>
+                                    <div style="display: flex; gap: 8px;">
+                                        <button type="button" id="btn-ob-save" class="btn btn-indigo" style="flex: 1;">Save Branch OB</button>
+                                        <button type="button" id="btn-ob-reset" class="btn btn-light">Clear</button>
+                                    </div>
+                                </form>
+                            </div>
+                            <div class="card">
+                                <div class="card-head"><h3 class="card-title">Current Branch OB List</h3></div>
+                                <div id="adm-ob-list" class="card-body"></div>
+                            </div>
+                        </div>
+
+                        <div class="card">
+                            <div class="card-head">
+                                <h3 class="card-title">Branch Committee Members</h3>
+                                <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                                    <button type="button" id="btn-clear-bc-members" class="btn btn-rose btn-sm">Clear Committee</button>
+                                    <button type="button" id="btn-save-bc-members" class="btn btn-emerald btn-sm">Save Branch Committee</button>
+                                </div>
+                            </div>
+                            <div class="card-body">
+                                <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px;">
+                                    <input type="text" id="adm-bc-search" class="fc" style="max-width: 240px;" placeholder="Search name, section, group...">
+                                    <input type="text" id="adm-bc-manual-name" class="fc" style="max-width: 240px;" placeholder="Or manual name">
+                                    <button type="button" id="btn-add-bc-manual" class="btn btn-light btn-sm">+ Add Manual</button>
+                                </div>
+                                <div id="adm-bc-checklist" class="grid-3"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="asub-members" class="asub-panel" style="display: none;">
+                        <div class="card">
+                            <div class="card-head">
+                                <h3 class="card-title">Manage KṬP Members (<span id="adm-m-count">0</span>)</h3>
+                                <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                                    <input type="text" id="adm-m-search" class="fc" style="width: 200px; padding: 6px 10px;" placeholder="Search name, phone, house...">
+                                    <select id="adm-m-group" class="fc" style="width: 160px; padding: 6px 10px;"></select>
+                                </div>
+                            </div>
+                            <div class="table-wrap">
+                                <table class="ktp-table">
+                                    <thead>
+                                        <tr>
+                                            <th style="width: 48px;">#</th>
+                                            <th>Name</th>
+                                            <th>Section</th>
+                                            <th>KṬP Group</th>
+                                            <th>Phone</th>
+                                            <th>Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="adm-member-tbody"></tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="asub-subcommittees" class="asub-panel" style="display: none;">
+                        <div class="grid-2">
+                            <div class="card">
+                                <div class="card-head">
+                                    <h3 id="adm-sub-form-title" class="card-title">Create Sub-Committee</h3>
+                                    <button type="button" id="btn-cancel-sub-edit" class="btn btn-light btn-sm hidden" style="color: var(--rose);">Cancel Edit</button>
+                                </div>
+                                <form id="form-admin-sub" onsubmit="return false;" novalidate class="card-body">
+                                    <input type="hidden" id="adm-sub-edit-id">
+                                    <div class="fg"><label for="adm-sub-name" class="fl">Sub-Committee Name *</label><input type="text" id="adm-sub-name" class="fc"></div>
+                                    <div class="fg"><label for="adm-sub-desc" class="fl">Description</label><input type="text" id="adm-sub-desc" class="fc"></div>
+                                    <div class="grid-2" style="gap: 10px;">
+                                        <div class="fg">
+                                            <label for="adm-sub-chair-search" class="fl">Search Chairman</label>
+                                            <input type="text" id="adm-sub-chair-search" class="fc" placeholder="Search member...">
+                                        </div>
+                                        <div class="fg">
+                                            <label for="adm-sub-chair-pick" class="fl">Pick Chairman</label>
+                                            <select id="adm-sub-chair-pick" class="fc"></select>
+                                        </div>
+                                    </div>
+                                    <div class="fg"><label for="adm-sub-chair-name" class="fl">Chairman Name *</label><input type="text" id="adm-sub-chair-name" class="fc"></div>
+                                    <div class="grid-2" style="gap: 10px;">
+                                        <div class="fg">
+                                            <label for="adm-sub-sec-search" class="fl">Search Secretary</label>
+                                            <input type="text" id="adm-sub-sec-search" class="fc" placeholder="Search member...">
+                                        </div>
+                                        <div class="fg">
+                                            <label for="adm-sub-sec-pick" class="fl">Pick Secretary</label>
+                                            <select id="adm-sub-sec-pick" class="fc"></select>
+                                        </div>
+                                    </div>
+                                    <div class="fg"><label for="adm-sub-sec-name" class="fl">Secretary Name *</label><input type="text" id="adm-sub-sec-name" class="fc"></div>
+                                    <div class="fg">
+                                        <label for="adm-sub-members-search" class="fl">Search Committee Members</label>
+                                        <input type="text" id="adm-sub-members-search" class="fc" style="margin-bottom: 8px;" placeholder="Search name, section, group...">
+                                        <div id="adm-sub-members-checklist" style="max-height: 190px; overflow-y: auto; border: 1px solid var(--border); border-radius: 8px; padding: 8px;"></div>
+                                    </div>
+                                    <div style="display: flex; gap: 8px;">
+                                        <button type="button" id="btn-sub-save" class="btn btn-indigo" style="flex: 1;">Save Sub-Committee</button>
+                                        <button type="button" id="btn-sub-reset" class="btn btn-light">Clear</button>
+                                    </div>
+                                </form>
+                            </div>
+                            <div class="card">
+                                <div class="card-head"><h3 class="card-title">Configured Sub-Committees</h3></div>
+                                <div id="adm-sub-list" class="card-body"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="asub-groups" class="asub-panel" style="display: none;">
+                        <div class="card">
+                            <div class="card-head" style="background: var(--emerald-soft);">
+                                <h3 class="card-title">Manage KṬP Groups (Annual Add / Rename / Delete)</h3>
+                                <button type="button" id="btn-clear-all-groups" class="btn btn-rose btn-sm">Clear All Groups</button>
+                            </div>
+                            <div class="card-body">
+                                <form id="form-admin-group" onsubmit="return false;" novalidate style="display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 14px;">
+                                    <input type="hidden" id="adm-grp-edit-id">
+                                    <div style="flex: 1; min-width: 200px;">
+                                        <label for="adm-grp-name" class="fl" id="adm-grp-form-title">New Group Name *</label>
+                                        <input type="text" id="adm-grp-name" class="fc" placeholder="e.g., Matthaia Group">
+                                    </div>
+                                    <div style="flex: 1; min-width: 200px;">
+                                        <label for="adm-grp-motto" class="fl">Group Motto</label>
+                                        <input type="text" id="adm-grp-motto" class="fc" placeholder="e.g., Krista Tana Rinawm">
+                                    </div>
+                                    <div style="display: flex; gap: 6px;">
+                                        <button type="button" id="btn-grp-save" class="btn btn-emerald">+ Add Group</button>
+                                        <button type="button" id="btn-cancel-grp-edit" class="btn btn-light hidden" style="color: var(--rose);">Cancel</button>
+                                    </div>
+                                </form>
+                                <div id="adm-groups-pills" class="pill-list"></div>
+                            </div>
+                        </div>
+
+                        <div class="grid-2">
+                            <div class="card">
+                                <div class="card-head" style="background: var(--amber-soft);"><h3 class="card-title">Assign Group OB</h3></div>
+                                <form id="form-admin-gob" onsubmit="return false;" novalidate class="card-body">
+                                    <div class="fg"><label for="adm-gob-group" class="fl">KṬP Group</label><select id="adm-gob-group" class="fc"></select></div>
+                                    <div class="fg">
+                                        <label for="adm-gob-post" class="fl">Group OB Post</label>
+                                        <select id="adm-gob-post" class="fc">
+                                            <option value="Leader">Leader</option>
+                                            <option value="Assistant Leader">Assistant Leader</option>
+                                            <option value="Secretary">Secretary</option>
+                                            <option value="Assistant Secretary">Assistant Secretary</option>
+                                            <option value="Treasurer">Treasurer</option>
+                                            <option value="Custom">Custom Post...</option>
+                                        </select>
+                                    </div>
+                                    <div id="adm-gob-custom-post-wrap" class="fg hidden">
+                                        <label for="adm-gob-custom-post" class="fl">Custom Post Title <span class="req">*</span></label>
+                                        <input type="text" id="adm-gob-custom-post" class="fc" placeholder="e.g., Finance Secretary">
+                                    </div>
+                                    <div class="fg">
+                                        <label for="adm-gob-member-search" class="fl">Search Registered Member</label>
+                                        <input type="text" id="adm-gob-member-search" class="fc" placeholder="Type name, phone, or section...">
+                                    </div>
+                                    <div class="fg"><label for="adm-gob-member-pick" class="fl">Pick Member</label><select id="adm-gob-member-pick" class="fc"></select></div>
+                                    <div class="grid-2" style="gap: 10px;">
+                                        <div class="fg"><label for="adm-gob-name" class="fl">Name *</label><input type="text" id="adm-gob-name" class="fc"></div>
+                                        <div class="fg"><label for="adm-gob-phone" class="fl">Phone</label><input type="tel" id="adm-gob-phone" class="fc"></div>
+                                    </div>
+                                    <button type="button" id="btn-gob-save" class="btn btn-amber" style="width: 100%;">Save Group OB</button>
+                                </form>
+                            </div>
+
+                            <div class="card">
+                                <div class="card-head" style="background: var(--indigo-soft);"><h3 class="card-title">Assign Group Committee Members</h3></div>
+                                <div class="card-body">
+                                    <div class="fg"><label for="adm-gcm-group" class="fl">Select Group</label><select id="adm-gcm-group" class="fc"></select></div>
+                                    <div class="fg"><label for="adm-gcm-search" class="fl">Search Members</label><input type="text" id="adm-gcm-search" class="fc" placeholder="Search name, section, group..."></div>
+                                    <div id="adm-gcm-checklist" style="max-height: 220px; overflow-y: auto; border: 1px solid var(--border); border-radius: 8px; padding: 8px; margin-bottom: 10px;"></div>
+                                    <button type="button" id="btn-save-gcm" class="btn btn-indigo" style="width: 100%;">Save Group Committee</button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div id="adm-groups-overview"></div>
+                    </div>
+
+                    <div id="asub-settings" class="asub-panel" style="display: none;">
+                        <div class="grid-2">
+                            <div class="card">
+                                <div class="card-head"><h3 class="card-title">Branch Title &amp; Active Year</h3></div>
+                                <form id="form-settings-branch" onsubmit="return false;" novalidate class="card-body">
+                                    <div class="fg"><label for="set-branch" class="fl">Branch Name</label><input type="text" id="set-branch" class="fc"></div>
+                                    <div class="fg"><label for="set-term" class="fl">Active Year</label><input type="text" id="set-term" class="fc" readonly></div>
+                                    <button type="button" id="btn-settings-branch-save" class="btn btn-indigo">Save Branch Title</button>
+                                </form>
+                            </div>
+                            <div class="card">
+                                <div class="card-head"><h3 class="card-title">Change Local Admin PIN</h3></div>
+                                <form id="form-settings-pin" onsubmit="return false;" novalidate class="card-body">
+                                    <div class="fg"><label for="set-pin" class="fl">New PIN (Min 4 chars)</label><input type="text" id="set-pin" class="fc" placeholder="Default: 1234"></div>
+                                    <button type="button" id="btn-settings-pin-save" class="btn btn-amber">Update PIN</button>
+                                </form>
+                            </div>
+                        </div>
+
+                        <div class="card">
+                            <div class="card-head" style="background: var(--indigo-soft);">
+                                <h3 class="card-title">Supabase PostgreSQL &amp; Hardened RLS Policies</h3>
+                                <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                                    <button type="button" class="btn btn-indigo btn-sm" onclick="window.forceCloudSync()">⬆ Sync to Supabase</button>
+                                    <button type="button" class="btn btn-light btn-sm" onclick="window.forceCloudPull()">⬇ Pull</button>
+                                    <button type="button" class="btn btn-light btn-sm" onclick="window.copySupabaseSql()">📋 Copy Hardened SQL</button>
+                                    <button type="button" class="btn btn-emerald btn-sm" onclick="window.exportCsvFile()">📥 Export CSV</button>
+                                </div>
+                            </div>
+                            <div class="card-body">
+                                <p id="settings-cloud-status-text" style="margin: 0 0 10px; font-size: 0.84rem;"></p>
+                                <pre id="supabase-sql-snippet" style="margin: 0; padding: 10px; border-radius: 8px; background: var(--surface-2); border: 1px solid var(--border); overflow-x: auto; font-size: 0.75rem;">create table if not exists public.ktp_portals (
+  id text primary key,
+  payload jsonb not null,
+  updated_at timestamptz not null default now()
+);
+alter table public.ktp_portals enable row level security;
+drop policy if exists "Public insert ktp_portals" on public.ktp_portals;
+drop policy if exists "Public update ktp_portals" on public.ktp_portals;
+drop policy if exists "Public read ktp_portals" on public.ktp_portals;
+create policy "Public read ktp_portals" on public.ktp_portals for select using (true);
+create policy "Admin insert ktp_portals" on public.ktp_portals for insert to authenticated with check (true);
+create policy "Admin update ktp_portals" on public.ktp_portals for update to authenticated using (true) with check (true);
+create policy "Admin delete ktp_portals" on public.ktp_portals for delete to authenticated using (true);
+
+create table if not exists public.ktp_members (
+  id text primary key,
+  name text not null,
+  parent_name text not null,
+  gender text not null default 'Male',
+  marital_status text not null default '',
+  dual_member text not null default '',
+  upa_bial text not null default '',
+  section text not null,
+  house_no text not null,
+  phone text not null,
+  ktp_group text not null default 'Unassigned',
+  photo text default '',
+  created_at timestamptz not null default now()
+);
+alter table public.ktp_members add column if not exists marital_status text not null default '';
+alter table public.ktp_members add column if not exists dual_member text not null default '';
+alter table public.ktp_members enable row level security;
+create policy "Public read ktp_members" on public.ktp_members for select using (true);
+create policy "Public self-register ktp_members" on public.ktp_members for insert with check (
+  char_length(trim(name)) >= 2 and char_length(trim(parent_name)) >= 2
+  and char_length(trim(phone)) >= 6 and char_length(trim(section)) >= 1 and char_length(trim(house_no)) >= 1
+);
+create policy "Admin update ktp_members" on public.ktp_members for update to authenticated using (true) with check (true);
+create policy "Admin delete ktp_members" on public.ktp_members for delete to authenticated using (true);
+
+alter publication supabase_realtime add table public.ktp_portals;
+alter publication supabase_realtime add table public.ktp_members;</pre>
+                            </div>
+                        </div>
+
+                        <div class="card">
+                            <div class="card-head"><h3 class="card-title">Portal Data Reset</h3></div>
+                            <div class="card-body" style="display: flex; gap: 10px; flex-wrap: wrap;">
+                                <button type="button" id="btn-clear-all-data" class="btn btn-rose btn-sm">🗑️ Clear All Sample / Portal Data</button>
+                                <button type="button" id="btn-reset-sample-data" class="btn btn-light btn-sm">Restore Default Mizo Sample Data</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <footer class="site-footer">
+        <div class="container">
+            <p class="footer-text"><strong id="ftr-branch-name">Maubawk West Branch KṬP</strong> • Rawngbawl Tura Chhandam • <span id="ftr-year"></span></p>
+            <button type="button" id="footer-admin-btn" class="footer-admin-btn" onclick="window.handleFooterAdminClick()">🔒 Admin Login</button>
+        </div>
+    </footer>
+
+    <div id="modal-admin-login" class="modal-mask" onclick="if(event.target===this)window.closeAdminLoginModal()">
+        <div class="modal-dialog" style="max-width: 400px;">
+            <div class="card-head" style="background: var(--amber-soft);">
+                <h3 class="card-title">🔒 Admin Panel Login</h3>
+                <button type="button" class="btn btn-light btn-sm" onclick="window.closeAdminLoginModal()">✕</button>
+            </div>
+            <form id="form-modal-admin-pin" class="modal-content" onsubmit="if(window.verifyAdminPin){window.verifyAdminPin();}return false;" novalidate>
+                <p id="admin-login-desc" style="margin: 0 0 12px; font-size: 0.82rem; color: var(--text-2);">Enter the Branch Admin PIN (Default: <strong>1234</strong>).</p>
+                <div id="modal-local-pin-fields">
+                    <div class="fg">
+                        <label for="admin-pin-input" class="fl">Admin PIN</label>
+                        <input type="password" id="admin-pin-input" class="fc" autocomplete="off" placeholder="Enter PIN (Default: 1234)" onkeydown="if(event.key==='Enter'){event.preventDefault();if(window.verifyAdminPin)window.verifyAdminPin();}">
+                    </div>
+                    <div class="sub-card fg" style="display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; font-size: 0.78rem;">
+                        <span>Default PIN: <strong>1234</strong></span>
+                        <button type="button" onclick="window.fillDefaultAdminPin()" style="background: none; border: none; color: var(--indigo); font-weight: 800; cursor: pointer; text-decoration: underline;">Fill 1234</button>
+                    </div>
+                </div>
+                <div id="modal-cloud-auth-fields" class="hidden">
+                    <div class="fg"><label for="admin-email-input" class="fl">Admin Email</label><input type="email" id="admin-email-input" class="fc"></div>
+                    <div class="fg"><label for="admin-pass-input" class="fl">Admin Password</label><input type="password" id="admin-pass-input" class="fc" onkeydown="if(event.key==='Enter'){event.preventDefault();if(window.verifyAdminPin)window.verifyAdminPin();}"></div>
+                </div>
+                <p id="pin-error-msg" class="hidden" style="margin: 0 0 10px; font-size: 0.76rem; font-weight: 700; color: var(--rose);">Incorrect PIN. Default PIN is 1234.</p>
+                <div style="display: flex; justify-content: flex-end; gap: 8px;">
+                    <button type="button" class="btn btn-light" onclick="window.closeAdminLoginModal()">Cancel</button>
+                    <button type="button" id="btn-modal-unlock" class="btn btn-amber" onclick="if(window.verifyAdminPin)window.verifyAdminPin()">Unlock Admin Panel</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div id="modal-member-profile" class="modal-mask" onclick="if(event.target===this)window.hideModalBox('modal-member-profile')">
+        <div class="modal-dialog" style="max-width: 440px;">
+            <div class="card-head">
+                <h3 class="card-title">KṬP Member Profile</h3>
+                <button type="button" class="btn btn-light btn-sm" onclick="window.hideModalBox('modal-member-profile')">✕</button>
+            </div>
+            <div id="member-profile-body" class="modal-content"></div>
+        </div>
+    </div>
+
+    <div id="modal-edit-member" class="modal-mask" onclick="if(event.target===this)window.hideModalBox('modal-edit-member')">
+        <div class="modal-dialog">
+            <div class="card-head" style="background: var(--indigo-soft);">
+                <h3 class="card-title">Edit KṬP Member</h3>
+                <button type="button" class="btn btn-light btn-sm" onclick="window.hideModalBox('modal-edit-member')">✕</button>
+            </div>
+            <form id="form-edit-member" onsubmit="return false;" novalidate class="modal-content">
+                <input type="hidden" id="edit-m-id">
+                <div class="fg" style="display: flex; align-items: center; gap: 12px;">
+                    <div id="edit-m-avatar-preview" class="avatar-circle">📷</div>
+                    <div style="flex: 1;">
+                        <label for="edit-m-photo-file" class="fl">Update Profile Photo</label>
+                        <input type="file" id="edit-m-photo-file" accept="image/*" class="fc" >
+                        <button type="button" id="btn-remove-edit-photo" class="btn btn-light btn-sm hidden" style="margin-top: 4px; color: var(--rose);">Remove Photo</button>
+                    </div>
+                </div>
+                <div class="fg"><label for="edit-m-name" class="fl">Full Name *</label><input type="text" id="edit-m-name" class="fc"></div>
+                <div class="fg"><label for="edit-m-parent" class="fl">Father/ Mother *</label><input type="text" id="edit-m-parent" class="fc"></div>
+                <div class="grid-3" style="gap: 10px;">
+                    <div class="fg"><label for="edit-m-gender" class="fl">Gender</label><select id="edit-m-gender" class="fc"><option value="Male">Male</option><option value="Female">Female</option></select></div>
+                    <div class="fg"><label for="edit-m-marital" class="fl">Marital Status</label><select id="edit-m-marital" class="fc"><option value="">-- Select --</option><option value="Married">Married</option><option value="Unmarried">Unmarried</option></select></div>
+                    <div class="fg"><label for="edit-m-phone" class="fl">Phone *</label><input type="tel" id="edit-m-phone" class="fc"></div>
+                </div>
+                <div class="grid-2" style="gap: 10px;">
+                    <div class="fg"><label for="edit-m-group" class="fl">KṬP Group *</label><select id="edit-m-group" class="fc"></select></div>
+                    <div class="fg">
+                        <label class="fl">Dual Member</label>
+                        <input type="hidden" id="edit-m-dual" value="">
+                        <div class="dual-toggle-group" role="group" aria-label="Edit Dual Member">
+                            <button type="button" id="btn-edit-dual-yes" class="dual-opt-btn" onclick="window.setDualMemberChoice('edit', 'Yes')">Yes</button>
+                            <button type="button" id="btn-edit-dual-no" class="dual-opt-btn" onclick="window.setDualMemberChoice('edit', 'No')">No</button>
+                        </div>
+                    </div>
+                </div>
+                <div class="grid-2" style="gap: 10px;">
+                    <div class="fg"><label for="edit-m-section" class="fl">Section *</label><input type="text" id="edit-m-section" class="fc"></div>
+                    <div class="fg"><label for="edit-m-house" class="fl">House No. *</label><input type="text" id="edit-m-house" class="fc"></div>
+                </div>
+                <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px;">
+                    <button type="button" class="btn btn-light" onclick="window.hideModalBox('modal-edit-member')">Cancel</button>
+                    <button type="button" id="btn-edit-member-save" class="btn btn-indigo">Save Changes</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div id="toast-box" class="toast-box"></div>
+
+    <script>
+        (function () {
+            var STORAGE_KEY = "maubawk_west_ktp_portal_v1";
+            var memoryStoreBackup = null;
+            var adminUnlocked = false;
+            var uploadedPhotoBase64 = "";
+            var editPhotoBase64 = "";
+            var draftHunBlocks = [];
+            var draftSubMembers = [];
+            var obPhotoBase64 = "";
+
+            function getCurrentYear() { return String(new Date().getFullYear()); }
+
+            var portalData = {
+                branchName: "Maubawk West Branch KṬP",
+                term: getCurrentYear(),
+                adminPin: "1234",
+                groups: [],
+                members: [],
+                officeBearers: [],
+                branchCommittee: [],
+                subCommittees: [],
+                programmes: []
+            };
+
+            function sanitizePhoneHref(phone) {
+                var raw = String(phone || "").trim();
+                if (!raw) return "";
+                var cleaned = raw.replace(/[^\d+]/g, "");
+                if (!cleaned) return "";
+                if (cleaned.indexOf("+") === 0) {
+                    cleaned = "+" + cleaned.slice(1).replace(/\+/g, "");
+                } else if (cleaned.indexOf("00") === 0) {
+                    cleaned = "+" + cleaned.slice(2);
+                } else if (cleaned.indexOf("91") === 0 && cleaned.length === 12) {
+                    cleaned = "+" + cleaned;
+                } else if (cleaned.length === 10) {
+                    cleaned = "+91" + cleaned;
+                }
+                return "tel:" + cleaned;
+            }
+
+            window.copyPhoneNumber = function (phone) {
+                var raw = String(phone || "").trim();
+                if (!raw) return;
+                try {
+                    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+                        navigator.clipboard.writeText(raw).then(function () {
+                            toast("Copied " + raw + " to clipboard.");
+                        }).catch(function () {
+                            fallbackCopy(raw);
+                        });
+                        return;
+                    }
+                } catch (e) {}
+                fallbackCopy(raw);
+            };
+
+            function fallbackCopy(raw) {
+                try {
+                    var ta = document.createElement("textarea");
+                    ta.value = raw;
+                    ta.setAttribute("readonly", "");
+                    ta.style.position = "fixed";
+                    ta.style.opacity = "0";
+                    document.body.appendChild(ta);
+                    ta.select();
+                    document.execCommand("copy");
+                    document.body.removeChild(ta);
+                    toast("Copied " + raw + " to clipboard.");
+                } catch (e) {
+                    toast("Phone: " + raw);
+                }
+            }
+
+            function formatPhoneLink(phone, fallback) {
+                var raw = String(phone || "").trim();
+                if (!raw) return esc(fallback || "-");
+                var href = sanitizePhoneHref(raw);
+                if (!href) return esc(raw);
+                var safeRaw = esc(raw).replace(/'/g, "&#39;");
+                return '<span class="phone-wrap">' +
+                    '<a class="phone-link" href="' + esc(href) + '" target="_top" rel="external" title="Tap to call ' + safeRaw + '">' + safeRaw + '</a>' +
+                    '<button type="button" class="phone-copy-btn" onclick="event.stopPropagation(); window.copyPhoneNumber(\'' + safeRaw + '\');" title="Copy ' + safeRaw + '" aria-label="Copy ' + safeRaw + '">Copy</button>' +
+                    '</span>';
+            }
+
+            function applyHonorificPrefix(name, gender, maritalStatus) {
+                var cleanName = String(name || "").trim();
+                if (!cleanName) return "";
+                // Strip any existing Pu / Tv. / Nl. prefix so re-applying is clean
+                var stripped = cleanName.replace(/^(Pu\.?|Tv\.?|Nl\.?)\s+/i, "").trim();
+                var g = String(gender || "").trim().toLowerCase();
+                var m = String(maritalStatus || "").trim().toLowerCase();
+                if (g === "female") {
+                    return "Nl. " + stripped;
+                }
+                if (g === "male") {
+                    if (m === "married") return "Pu " + stripped;
+                    if (m === "unmarried") return "Tv. " + stripped;
+                }
+                return cleanName;
+            }
+
+            function esc(str) {
+                return String(str === null || str === undefined ? "" : str)
+                    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+                    .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+            }
+
+            function findMemberById(id) {
+                var target = String(id || "").trim();
+                if (!target) return null;
+                for (var i = 0; i < portalData.members.length; i++) {
+                    if (String(portalData.members[i].id) === target) return portalData.members[i];
+                }
+                return null;
+            }
+
+            function formatHunruatDate(dateStr) {
+                if (!dateStr) return "";
+                var parts = String(dateStr).trim().split("-");
+                if (parts.length !== 3) return String(dateStr);
+                var months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+                var day = parseInt(parts[2], 10);
+                var monthIdx = parseInt(parts[1], 10) - 1;
+                var year = parts[0];
+                if (isNaN(day) || monthIdx < 0 || monthIdx > 11) return String(dateStr);
+                return day + " " + months[monthIdx] + " " + year;
+            }
+
+            function formatHunruatTime(timeStr) {
+                if (!timeStr) return "";
+                var parts = String(timeStr).trim().split(":");
+                if (parts.length < 2) return String(timeStr);
+                var h = parseInt(parts[0], 10);
+                var m = parts[1];
+                if (isNaN(h)) return String(timeStr);
+                var period = h >= 12 ? "PM" : "AM";
+                var h12 = h % 12;
+                if (h12 === 0) h12 = 12;
+                return h12 + ":" + m + " " + period;
+            }
+
+            function toast(msg, type) {
+                var box = $("toast-box");
+                if (!box) return;
+                box.textContent = msg;
+                box.className = "toast-box show" + (type === "error" ? " error" : "");
+                clearTimeout(box._t);
+                box._t = setTimeout(function () { box.classList.remove("show"); }, 2600);
+            }
+            window.showToastMsg = toast;
+
+            function persistData(skipCloudPush) {
+                var serialized = JSON.stringify(portalData);
+                memoryStoreBackup = serialized;
+                try { localStorage.setItem(STORAGE_KEY, serialized); } catch (e) {}
+                if (!skipCloudPush && window.KTP_CLOUD && window.KTP_CLOUD.enabled && typeof window.KTP_CLOUD.saveToCloud === "function") {
+                    window.KTP_CLOUD.saveToCloud(portalData);
+                }
+            }
+
+            function loadSampleData() {
+                var yr = getCurrentYear();
+                portalData = {
+                    branchName: "Maubawk West Branch KṬP",
+                    term: yr,
+                    adminPin: "1234",
+                    members: [
+                        { id: "m1", name: "Pu Lalrinmawia Sailo", parentName: "Upa C. Vanlalruata", gender: "Male", section: "Venglai", houseNo: "MW-12", phone: "9862011223", group: "Matthaia Group", photo: "" },
+                        { id: "m2", name: "Tv. Zoramthanga", parentName: "Pu K. Lalthangliana", gender: "Male", section: "Chhimveng", houseNo: "MW-45", phone: "9436122334", group: "Marka Group", photo: "" },
+                        { id: "m3", name: "Tv. Lalhmangaihzuala", parentName: "Pu R. Lalfakzuala", gender: "Male", section: "Hmarveng", houseNo: "MW-78", phone: "8794033445", group: "Luka Group", photo: "" },
+                        { id: "m4", name: "Nl. Lalremruati", parentName: "Pu H. Lalnunmawia", gender: "Female", section: "Venglai", houseNo: "MW-19", phone: "9862344556", group: "Johana Group", photo: "" },
+                        { id: "m5", name: "Tv. Vanlalpeka", parentName: "Pu T. Sangkhuma", gender: "Male", section: "Bethel Veng", houseNo: "MW-104", phone: "9612455667", group: "Matthaia Group", photo: "" },
+                        { id: "m6", name: "Nl. Vanlalhruaii", parentName: "Pu P. Lalchhuanawma", gender: "Female", section: "Chhimveng", houseNo: "MW-53", phone: "8974566778", group: "Marka Group", photo: "" }
+                    ],
+                    groups: [
+                        { id: "grp_1", name: "Matthaia Group", motto: "Krista Tana Rinawm", officeBearers: [{ id: "gob_1", post: "Leader", memberId: "m5", name: "Tv. Vanlalpeka", phone: "9612455667" }], committeeMembers: [{ memberId: "m1", name: "Pu Lalrinmawia Sailo" }] },
+                        { id: "grp_2", name: "Marka Group", motto: "Rawngbawl Tura Chhandam", officeBearers: [{ id: "gob_2", post: "Leader", memberId: "m2", name: "Tv. Zoramthanga", phone: "9436122334" }], committeeMembers: [{ memberId: "m6", name: "Nl. Vanlalhruaii" }] },
+                        { id: "grp_3", name: "Luka Group", motto: "Thlarauva Thahnemngai", officeBearers: [{ id: "gob_3", post: "Leader", memberId: "m3", name: "Tv. Lalhmangaihzuala", phone: "8794033445" }], committeeMembers: [] },
+                        { id: "grp_4", name: "Johana Group", motto: "Hmangaihnaa Insuihkhawm", officeBearers: [{ id: "gob_4", post: "Leader", memberId: "m4", name: "Nl. Lalremruati", phone: "9862344556" }], committeeMembers: [] }
+                    ],
+                    officeBearers: [
+                        { id: "ob_1", post: "Leader", memberId: "m1", name: "Pu Lalrinmawia Sailo", phone: "9862011223", section: "Venglai", remarks: "", photo: "" },
+                        { id: "ob_2", post: "Assistant Leader", memberId: "m2", name: "Tv. Zoramthanga", phone: "9436122334", section: "Chhimveng", remarks: "" },
+                        { id: "ob_3", post: "Secretary", memberId: "m3", name: "Tv. Lalhmangaihzuala", phone: "8794033445", section: "Hmarveng", remarks: "" },
+                        { id: "ob_4", post: "Treasurer", memberId: "m4", name: "Nl. Lalremruati", phone: "9862344556", section: "Venglai", remarks: "" }
+                    ],
+                    branchCommittee: [
+                        { memberId: "m5", name: "Tv. Vanlalpeka" },
+                        { memberId: "m6", name: "Nl. Vanlalhruaii" }
+                    ],
+                    subCommittees: [
+                        {
+                            id: "sub_1",
+                            name: "Evangelism Sub-Committee",
+                            description: "Chanchin Ṭha hril leh Ramthar rawngbawlna",
+                            chairmanId: "m2",
+                            chairmanName: "Tv. Zoramthanga",
+                            secretaryId: "m5",
+                            secretaryName: "Tv. Vanlalpeka",
+                            members: [{ memberId: "m6", name: "Nl. Vanlalhruaii" }]
+                        }
+                    ],
+                    programmes: [
+                        {
+                            id: "prog_1",
+                            title: "Thawhṭanni Zan KṬP Inkhawm",
+                            date: yr + "-12-30",
+                            time: "19:00",
+                            subtitle: "Biak Inpui, Maubawk West",
+                            footerNote: "Member zawng zawng inkhawm vek turin kan insawm e.",
+                            blocks: [
+                                {
+                                    id: "blk_1",
+                                    heading: "Inkhawm Hruaitu & Thuhriltu",
+                                    fields: [
+                                        { label: "Hruaitu", value: "Pu Lalrinmawia Sailo" },
+                                        { label: "Ṭantu", value: "Nl. Lalremruati" },
+                                        { label: "Thuhriltu", value: "Tv. Lalhmangaihzuala" }
+                                    ]
+                                }
+                            ]
+                        }
+                    ]
+                };
+            }
+
+            function initStore() {
+                var activeYear = getCurrentYear();
+                try {
+                    var raw = localStorage.getItem(STORAGE_KEY) || memoryStoreBackup;
+                    if (raw) {
+                        var parsed = JSON.parse(raw);
+                        if (parsed && typeof parsed === "object" && Array.isArray(parsed.members)) {
+                            portalData.branchName = parsed.branchName || "Maubawk West Branch KṬP";
+                            portalData.term = activeYear;
+                            portalData.adminPin = parsed.adminPin || "1234";
+                            portalData.groups = Array.isArray(parsed.groups) ? parsed.groups : [];
+                            portalData.members = parsed.members;
+                            portalData.officeBearers = Array.isArray(parsed.officeBearers) ? parsed.officeBearers : [];
+                            portalData.branchCommittee = Array.isArray(parsed.branchCommittee) ? parsed.branchCommittee : [];
+                            portalData.subCommittees = Array.isArray(parsed.subCommittees) ? parsed.subCommittees : [];
+                            portalData.programmes = Array.isArray(parsed.programmes) ? parsed.programmes : [];
+                            return;
+                        }
+                    }
+                } catch (e) {}
+                if (window.KTP_CLOUD && window.KTP_CLOUD.enabled) {
+                    portalData.groups = [];
+                    portalData.members = [];
+                    portalData.officeBearers = [];
+                    portalData.branchCommittee = [];
+                    portalData.subCommittees = [];
+                    portalData.programmes = [];
+                    persistData(true);
+                } else {
+                    loadSampleData();
+                    persistData(true);
+                }
+            }
+
+            window._syncInternalAdminLock = function (state) {
+                adminUnlocked = Boolean(state);
+                window.isAdmin = adminUnlocked;
+            };
+
+            window.unlockAdminSessionFromCloud = function (emailLabel) {
+                window._syncInternalAdminLock(true);
+                try { sessionStorage.setItem("ktp_admin_session_v1", "1"); } catch (e) {}
+                window.closeAdminLoginModal();
+                var navAdmin = $("nav-btn-admin");
+                if (navAdmin) { navAdmin.classList.remove("hidden"); navAdmin.style.display = "inline-flex"; }
+                var footerBtn = $("footer-admin-btn");
+                if (footerBtn) {
+                    footerBtn.textContent = "🚪 Exit Admin" + (emailLabel ? " (" + emailLabel + ")" : "");
+                    footerBtn.classList.add("active-admin");
+                }
+                renderAll();
+            };
+
+            window.verifyAdminPin = async function () {
+                var cloudActive = Boolean(window.KTP_CLOUD && window.KTP_CLOUD.enabled && typeof window.KTP_CLOUD.loginAdminEmail === "function");
+                var err1 = $("pin-error-msg");
+                var unlockBtn = $("btn-modal-unlock");
+                if (err1) err1.classList.add("hidden");
+
+                if (cloudActive) {
+                    var emailVal = getVal("admin-email-input").trim();
+                    var passVal = getVal("admin-pass-input").trim();
+                    if (!emailVal || !passVal) {
+                        if (err1) {
+                            err1.textContent = "Please enter both your Supabase Admin Email and Password.";
+                            err1.classList.remove("hidden");
+                        }
+                        return;
+                    }
+                    if (unlockBtn) { unlockBtn.disabled = true; unlockBtn.textContent = "Signing in..."; }
+                    try {
+                        var user = await window.KTP_CLOUD.loginAdminEmail(emailVal, passVal);
+                        window.unlockAdminSessionFromCloud(user && user.email ? user.email : emailVal);
+                        window.openMainTab("tab-admin");
+                        window.openAdminSub("asub-hunruat");
+                        scrollToTopImmediate();
+                        toast("Signed in to Supabase Admin Panel!");
+                    } catch (authErr) {
+                        var msg = (authErr && authErr.message) ? authErr.message : "Sign-in failed. Check your email, password, and Supabase Auth settings.";
+                        if (err1) { err1.textContent = msg; err1.classList.remove("hidden"); }
+                        toast(msg, "error");
+                    } finally {
+                        if (unlockBtn) { unlockBtn.disabled = false; unlockBtn.textContent = "Unlock Admin Panel"; }
+                    }
+                    return;
+                }
+
+                var entered = getVal("admin-pin-input").trim();
+                var expected = String(portalData.adminPin || "1234").trim();
+
+                if (entered === expected) {
+                    window._syncInternalAdminLock(true);
+                    try { sessionStorage.setItem("ktp_admin_session_v1", "1"); } catch (e) {}
+                    window.closeAdminLoginModal();
+                    var navAdmin = $("nav-btn-admin");
+                    if (navAdmin) { navAdmin.classList.remove("hidden"); navAdmin.style.display = "inline-flex"; }
+                    var footerBtn = $("footer-admin-btn");
+                    if (footerBtn) { footerBtn.textContent = "🚪 Exit Admin"; footerBtn.classList.add("active-admin"); }
+                    renderAll();
+                    window.openMainTab("tab-admin");
+                    window.openAdminSub("asub-hunruat");
+                    scrollToTopImmediate();
+                    toast("Admin Panel unlocked!");
+                } else {
+                    if (err1) { err1.textContent = "Incorrect PIN. Default PIN is 1234."; err1.classList.remove("hidden"); }
+                    toast("Incorrect PIN (Default: 1234).", "error");
+                }
+            };
+
+            window.applyCloudPayload = function (payloadStr) {
+                try {
+                    var parsed = typeof payloadStr === "string" ? JSON.parse(payloadStr) : payloadStr;
+                    if (!parsed || typeof parsed !== "object") return;
+                    var preservedMembers = portalData.members;
+                    portalData = Object.assign(portalData, parsed, {
+                        term: getCurrentYear(),
+                        groups: Array.isArray(parsed.groups) ? parsed.groups : [],
+                        officeBearers: Array.isArray(parsed.officeBearers) ? parsed.officeBearers : [],
+                        branchCommittee: Array.isArray(parsed.branchCommittee) ? parsed.branchCommittee : [],
+                        subCommittees: Array.isArray(parsed.subCommittees) ? parsed.subCommittees : [],
+                        programmes: Array.isArray(parsed.programmes) ? parsed.programmes : [],
+                        members: (window.KTP_CLOUD && window.KTP_CLOUD.enabled)
+                            ? preservedMembers
+                            : (Array.isArray(parsed.members) ? parsed.members : preservedMembers)
+                    });
+                    persistData(true);
+                    renderAll();
+                } catch (e) {}
+            };
+
+            window.applyCloudMembers = function (membersArr) {
+                if (!Array.isArray(membersArr)) return;
+                portalData.members = membersArr.slice();
+                persistData(true);
+                renderAll();
+            };
+
+            window.updateCloudStatusBadge = function () {
+                var pill = $("cloud-status-pill");
+                var detail = $("settings-cloud-status-text");
+                var c = window.KTP_CLOUD || {};
+                if (pill) {
+                    if (!c.enabled) { pill.className = "badge badge-amber"; pill.textContent = "🟡 Local Preview Mode"; }
+                    else if (c.syncing) { pill.className = "badge"; pill.textContent = "🔄 Syncing..."; }
+                    else if (c.connected) { pill.className = "badge badge-emerald"; pill.textContent = "🟢 Cloud Live"; }
+                    else { pill.className = "badge badge-amber"; pill.textContent = "⚠️ Cloud Offline"; }
+                }
+                if (detail) {
+                    detail.innerHTML = !c.enabled
+                        ? "Status: <strong>Local Preview Mode</strong> (placeholders untouched). Replace <code>SUPABASE_URL</code> &amp; <code>SUPABASE_ANON_KEY</code> to enable hardened live sync."
+                        : "Status: <strong>" + (c.connected ? "Connected (Hardened RLS Active)" : "Pending") + "</strong>" + (c.lastSync ? " • Last sync: " + esc(c.lastSync) : "");
+                }
+            };
+
+            window.forceCloudSync = async function () {
+                if (!window.KTP_CLOUD || !window.KTP_CLOUD.enabled || typeof window.KTP_CLOUD.saveToCloud !== "function") {
+                    toast("Configure Supabase keys first.", "error");
+                    return;
+                }
+                toast("Syncing portal & members to Supabase...");
+                await window.KTP_CLOUD.saveToCloud(portalData);
+                if (typeof window.KTP_CLOUD.syncAllMembersToCloud === "function") {
+                    await window.KTP_CLOUD.syncAllMembersToCloud(portalData.members);
+                }
+                toast("Synced to Supabase!");
+            };
+
+            window.forceCloudPull = function () {
+                if (!window.KTP_CLOUD || !window.KTP_CLOUD.enabled || typeof window.KTP_CLOUD.pullFromCloud !== "function") {
+                    toast("Configure Supabase keys first.", "error");
+                    return;
+                }
+                window.KTP_CLOUD.pullFromCloud();
+            };
+
+            window.copySupabaseSql = function () {
+                var pre = $("supabase-sql-snippet");
+                if (!pre) return;
+                try {
+                    var ta = document.createElement("textarea");
+                    ta.value = pre.textContent || "";
+                    document.body.appendChild(ta);
+                    ta.select();
+                    document.execCommand("copy");
+                    document.body.removeChild(ta);
+                    toast("Copied Hardened Supabase SQL!");
+                } catch (e) {}
+            };
+
+            window.openSubCommitteeRoleProfile = function (subId, role) {
+                var sc = portalData.subCommittees.find(function (s) { return String(s.id) === String(subId); });
+                if (!sc) return;
+                var isChair = role === "chairman";
+                var memberId = isChair ? sc.chairmanId : sc.secretaryId;
+                var roleName = isChair ? sc.chairmanName : sc.secretaryName;
+                var roleLabel = isChair ? "Chairman" : "Secretary";
+                var matched = memberId ? findMemberById(memberId) : null;
+                if (!matched && roleName) {
+                    var target = String(roleName).trim().toLowerCase();
+                    matched = portalData.members.find(function (m) {
+                        return String(m.name || "").trim().toLowerCase() === target;
+                    }) || null;
+                }
+                if (matched) {
+                    window.openMemberProfile(matched.id);
+                    return;
+                }
+                var body = $("member-profile-body");
+                if (!body) return;
+                var initials = (roleName || "S").charAt(0).toUpperCase();
+                body.innerHTML =
+                    '<div style="display:flex;align-items:center;gap:12px;margin-bottom:12px;">' +
+                        '<div class="avatar-circle">' + esc(initials) + '</div>' +
+                        '<div><h4 style="margin:0;">' + esc(roleName || "-") + '</h4><span class="badge">' + esc(roleLabel) + '</span></div>' +
+                    '</div>' +
+                    '<div class="sub-card" style="font-size:0.84rem;">' +
+                        '<div class="hun-row"><span class="hun-lbl">Sub-Committee:</span><span class="hun-val">' + esc(sc.name || "-") + '</span></div>' +
+                        '<div class="hun-row"><span class="hun-lbl">Role:</span><span class="hun-val">' + esc(roleLabel) + '</span></div>' +
+                    '</div>';
+                var modal = $("modal-member-profile");
+                if (modal) { modal.classList.add("open"); modal.style.display = "flex"; }
+            };
+
+            window.openGroupObProfile = function (groupId, obId) {
+                var grp = portalData.groups.find(function (g) { return String(g.id) === String(groupId); });
+                var ob = grp && (grp.officeBearers || []).find(function (o) { return String(o.id) === String(obId); });
+                if (!ob) return;
+                var matched = ob.memberId ? findMemberById(ob.memberId) : null;
+                if (!matched && ob.name) {
+                    var target = String(ob.name).trim().toLowerCase();
+                    matched = portalData.members.find(function (m) {
+                        return String(m.name || "").trim().toLowerCase() === target;
+                    }) || null;
+                }
+                if (matched) {
+                    window.openMemberProfile(matched.id);
+                    return;
+                }
+                var body = $("member-profile-body");
+                if (!body) return;
+                var initials = (ob.name || "O").charAt(0).toUpperCase();
+                body.innerHTML =
+                    '<div style="display:flex;align-items:center;gap:12px;margin-bottom:12px;">' +
+                        '<div class="avatar-circle">' + esc(initials) + '</div>' +
+                        '<div><h4 style="margin:0;">' + esc(ob.name) + '</h4><span class="badge badge-amber">' + esc(ob.post || "Group OB") + '</span></div>' +
+                    '</div>' +
+                    '<div class="sub-card" style="font-size:0.84rem;">' +
+                        '<div class="hun-row"><span class="hun-lbl">Group:</span><span class="hun-val">' + esc(grp ? grp.name : "-") + '</span></div>' +
+                        '<div class="hun-row"><span class="hun-lbl">Post:</span><span class="hun-val">' + esc(ob.post || "-") + '</span></div>' +
+                        '<div class="hun-row"><span class="hun-lbl">Phone:</span><span class="hun-val">' + formatPhoneLink(ob.phone, "-") + '</span></div>' +
+                    '</div>';
+                var modal = $("modal-member-profile");
+                if (modal) { modal.classList.add("open"); modal.style.display = "flex"; }
+            };
+
+            window.openCommitteeMemberProfile = function (index) {
+                var cm = portalData.branchCommittee[index];
+                if (!cm) return;
+                var body = $("member-profile-body");
+                if (!body) return;
+                var initials = (cm.name || "M").charAt(0).toUpperCase();
+                body.innerHTML =
+                    '<div style="display:flex;align-items:center;gap:12px;margin-bottom:12px;">' +
+                        '<div class="avatar-circle">' + esc(initials) + '</div>' +
+                        '<div><h4 style="margin:0;">' + esc(cm.name) + '</h4><span class="badge badge-emerald">Branch Committee</span></div>' +
+                    '</div>' +
+                    '<div class="sub-card" style="font-size:0.84rem;">' +
+                        '<div class="hun-row"><span class="hun-lbl">Role:</span><span class="hun-val">Branch Committee Member</span></div>' +
+                    '</div>';
+                var modal = $("modal-member-profile");
+                if (modal) { modal.classList.add("open"); modal.style.display = "flex"; }
+            };
+
+            window.openMemberProfile = function (id) {
+                var m = findMemberById(id);
+                if (!m) return;
+                var initials = (m.name || "M").charAt(0).toUpperCase();
+                setHtml("member-profile-body",
+                    '<div style="display:flex;align-items:center;gap:12px;margin-bottom:12px;">' +
+                        '<div class="avatar-circle">' + (m.photo ? '<img src="' + esc(m.photo) + '">' : esc(initials)) + '</div>' +
+                        '<div><h4 style="margin:0;">' + esc(m.name) + '</h4><span class="badge">' + esc(m.group || "Unassigned") + '</span></div>' +
+                    '</div>' +
+                    '<div class="sub-card" style="font-size:0.84rem;">' +
+                        '<div class="hun-row"><span class="hun-lbl">Father/ Mother:</span><span class="hun-val">' + esc(m.parentName || "-") + '</span></div>' +
+                        '<div class="hun-row"><span class="hun-lbl">Gender:</span><span class="hun-val">' + esc(m.gender || "-") + '</span></div>' +
+                        '<div class="hun-row"><span class="hun-lbl">Marital Status:</span><span class="hun-val">' + esc(m.maritalStatus || (/^Pu\.?\s+/i.test(m.name || "") ? "Married" : (/^Tv\.?\s+/i.test(m.name || "") ? "Unmarried" : "-"))) + '</span></div>' +
+                        '<div class="hun-row"><span class="hun-lbl">Dual Member:</span><span class="hun-val">' + esc(m.dualMember || "-") + '</span></div>' +
+                        '<div class="hun-row"><span class="hun-lbl">Section / House:</span><span class="hun-val">' + esc(m.section || "-") + ' / ' + esc(m.houseNo || "-") + '</span></div>' +
+                        '<div class="hun-row"><span class="hun-lbl">Phone:</span><span class="hun-val">' + formatPhoneLink(m.phone, "-") + '</span></div>' +
+                    '</div>'
+                );
+                var modal = $("modal-member-profile");
+                if (modal) { modal.classList.add("open"); modal.style.display = "flex"; }
+            };
+
+            function renderEditAvatarPreview() {
+                var prev = $("edit-m-avatar-preview");
+                var rem = $("btn-remove-edit-photo");
+                var nm = (getVal("edit-m-name") || "M").charAt(0).toUpperCase();
+                if (prev) prev.innerHTML = editPhotoBase64 ? '<img src="' + esc(editPhotoBase64) + '">' : esc(nm);
+                if (rem) rem.classList.toggle("hidden", !editPhotoBase64);
+            }
+
+            window.openEditMemberModal = function (id) {
+                var m = findMemberById(id);
+                if (!m) return;
+                populatePickers();
+                setVal("edit-m-id", m.id);
+                setVal("edit-m-name", m.name || "");
+                setVal("edit-m-parent", m.parentName || "");
+                setVal("edit-m-gender", m.gender || "Male");
+                setVal("edit-m-marital", m.maritalStatus || "");
+                setVal("edit-m-phone", m.phone || "");
+                setVal("edit-m-group", m.group || "");
+                window.setDualMemberChoice("edit", m.dualMember || "");
+                setVal("edit-m-section", m.section || "");
+                setVal("edit-m-house", m.houseNo || "");
+                editPhotoBase64 = m.photo || "";
+                setVal("edit-m-photo-file", "");
+                renderEditAvatarPreview();
+                var modal = $("modal-edit-member");
+                if (modal) { modal.classList.add("open"); modal.style.display = "flex"; }
+            };
+
+            window.deleteMemberRecord = async function (id) {
+                if (window.KTP_CLOUD && window.KTP_CLOUD.enabled && typeof window.KTP_CLOUD.deleteMemberInCloud === "function") {
+                    var ok = await window.KTP_CLOUD.deleteMemberInCloud(id);
+                    if (!ok) return;
+                }
+                portalData.members = portalData.members.filter(function (x) { return String(x.id) !== String(id); });
+                persistData(true);
+                renderAll();
+                toast("Member removed.");
+            };
+
+            function syncCustomPostFields() {
+                var obSel = $("adm-ob-post");
+                var obWrap = $("adm-ob-custom-post-wrap");
+                if (obSel && obWrap) obWrap.classList.toggle("hidden", obSel.value !== "Custom");
+                var gobSel = $("adm-gob-post");
+                var gobWrap = $("adm-gob-custom-post-wrap");
+                if (gobSel && gobWrap) gobWrap.classList.toggle("hidden", gobSel.value !== "Custom");
+            }
+
+            function formatMemberLabelWithSection(m) {
+                if (!m) return "";
+                return m.name + (m.section ? " (" + m.section + ")" : "");
+            }
+
+            function filterMembersByQuery(query) {
+                var q = String(query || "").trim().toLowerCase();
+                if (!q) return portalData.members.slice();
+                return portalData.members.filter(function (m) {
+                    var hay = ((m.name || "") + " " + (m.phone || "") + " " + (m.group || "") + " " + (m.section || "")).toLowerCase();
+                    return hay.indexOf(q) !== -1;
+                });
+            }
+
+            function fillMemberSelect(selectId, query, keepSelected) {
+                var el = $(selectId);
+                if (!el) return;
+                var prev = keepSelected ? el.value : "";
+                var list = filterMembersByQuery(query);
+                var opts = '<option value="">-- Select Member --</option>' + list.map(function (m) {
+                    return '<option value="' + esc(m.id) + '">' + esc(formatMemberLabelWithSection(m)) + '</option>';
+                }).join("");
+                el.innerHTML = opts;
+                if (prev && list.some(function (m) { return String(m.id) === String(prev); })) {
+                    el.value = prev;
+                }
+            }
+
+            function populatePickers() {
+                var grpOpts = portalData.groups.map(function (g) { return '<option value="' + esc(g.name) + '">' + esc(g.name) + '</option>'; }).join("");
+                var grpIdOpts = portalData.groups.map(function (g) { return '<option value="' + esc(g.id) + '">' + esc(g.name) + '</option>'; }).join("");
+
+                setHtml("reg-group", grpOpts || '<option value="Unassigned">Unassigned</option>');
+                setHtml("edit-m-group", '<option value="Unassigned">Unassigned</option>' + grpOpts);
+                ["main-tbl-group", "dir-tbl-group", "adm-m-group"].forEach(function (id) {
+                    var el = $(id);
+                    if (!el) return;
+                    var prev = el.value;
+                    el.innerHTML = '<option value="">All Groups</option>' + grpOpts;
+                    el.value = prev;
+                });
+
+                fillMemberSelect("adm-ob-member-pick", getVal("adm-ob-member-search"), true);
+                fillMemberSelect("adm-gob-member-pick", getVal("adm-gob-member-search"), true);
+                fillMemberSelect("adm-sub-chair-pick", getVal("adm-sub-chair-search"), true);
+                fillMemberSelect("adm-sub-sec-pick", getVal("adm-sub-sec-search"), true);
+
+                ["adm-gob-group", "adm-gcm-group"].forEach(function (id) {
+                    var el = $(id);
+                    if (!el) return;
+                    var prev = el.value;
+                    el.innerHTML = grpIdOpts;
+                    if (prev && portalData.groups.some(function (g) { return g.id === prev; })) el.value = prev;
+                });
+            }
+
+            function renderHunruat() {
+                var latest = (portalData.programmes || [])[0];
+                if (!latest) {
+                    setHtml("main-hunruat-container", '<p style="text-align:center;color:var(--text-muted);margin:0;">No KṬP Hun Ruat published yet.</p>');
+                    return;
+                }
+                var meta = [formatHunruatDate(latest.date), formatHunruatTime(latest.time), latest.subtitle].filter(Boolean).join(" • ");
+                var blocks = (latest.blocks || []).map(function (b) {
+                    var rows = (b.fields || []).map(function (f) {
+                        return '<div class="hun-row"><span class="hun-lbl">' + esc(f.label) + '</span><span class="hun-val">' + esc(f.value) + '</span></div>';
+                    }).join("");
+                    return '<div class="hun-block-box"><h4 class="hun-block-heading">' + esc(b.heading) + '</h4>' + rows + '</div>';
+                }).join("");
+                setHtml("main-hunruat-container",
+                    '<div class="hun-card"><h3 class="hun-title">' + esc(latest.title) + '</h3>' +
+                    (meta ? '<div class="hun-meta">' + esc(meta) + '</div>' : '') +
+                    '<div class="hun-blocks-grid">' + blocks + '</div>' +
+                    (latest.footerNote ? '<p style="margin:10px 0 0;font-size:0.8rem;font-style:italic;">※ ' + esc(latest.footerNote) + '</p>' : '') +
+                    '</div>'
+                );
+            }
+
+            function getMemberEntryTimestamp(m) {
+                if (m && m.createdAt) {
+                    var parsed = Date.parse(m.createdAt);
+                    if (!isNaN(parsed)) return parsed;
+                }
+                if (m && m.id) {
+                    var match = String(m.id).match(/^m_(\d+)$/);
+                    if (match) return parseInt(match[1], 10);
+                    var numMatch = String(m.id).match(/^m(\d+)$/);
+                    if (numMatch) return parseInt(numMatch[1], 10);
+                }
+                return 0;
+            }
+
+            function sortMembersOldestFirst(arr) {
+                return arr.map(function (item, idx) {
+                    return { item: item, idx: idx, ts: getMemberEntryTimestamp(item) };
+                }).sort(function (a, b) {
+                    if (a.ts && b.ts && a.ts !== b.ts) return a.ts - b.ts;
+                    return a.idx - b.idx;
+                }).map(function (entry) {
+                    return entry.item;
+                });
+            }
+
+            function renderMemberTables() {
+                var orderedMembers = sortMembersOldestFirst(portalData.members);
+                var qM = getVal("main-tbl-search").toLowerCase();
+                var gM = getVal("main-tbl-group");
+                var listM = orderedMembers.filter(function (m) {
+                    if (gM && m.group !== gM) return false;
+                    if (qM && (m.name || "").toLowerCase().indexOf(qM) === -1) return false;
+                    return true;
+                });
+                var maleM = listM.filter(function (m) { return String(m.gender || "").toLowerCase() === "male"; }).length;
+                var femaleM = listM.filter(function (m) { return String(m.gender || "").toLowerCase() === "female"; }).length;
+                setText("main-tbl-count", listM.length);
+                setText("main-count-male", maleM);
+                setText("main-count-female", femaleM);
+                setHtml("main-member-tbody", listM.map(function (m, i) {
+                    return '<tr><td>' + (i + 1) + '</td><td><button type="button" class="member-link" onclick="window.openMemberProfile(\'' + esc(m.id) + '\')">' + esc(m.name) + '</button></td><td><span class="badge">' + esc(m.group) + '</span></td>' +
+                        '<td class="admin-only-col ' + (adminUnlocked ? "" : "hidden") + '"><button type="button" class="btn btn-light btn-sm" onclick="window.openEditMemberModal(\'' + esc(m.id) + '\')">Edit</button> <button type="button" class="btn btn-rose btn-sm" onclick="window.deleteMemberRecord(\'' + esc(m.id) + '\')">Del</button></td></tr>';
+                }).join("") || '<tr><td colspan="4" style="text-align:center;color:var(--text-muted);">No members found.</td></tr>');
+
+                var qD = getVal("dir-tbl-search").toLowerCase();
+                var gD = getVal("dir-tbl-group");
+                var listD = orderedMembers.filter(function (m) {
+                    if (gD && m.group !== gD) return false;
+                    if (qD && (m.name || "").toLowerCase().indexOf(qD) === -1) return false;
+                    return true;
+                });
+                var maleD = listD.filter(function (m) { return String(m.gender || "").toLowerCase() === "male"; }).length;
+                var femaleD = listD.filter(function (m) { return String(m.gender || "").toLowerCase() === "female"; }).length;
+                setText("dir-tbl-count", listD.length);
+                setText("dir-count-male", maleD);
+                setText("dir-count-female", femaleD);
+                setHtml("dir-member-tbody", listD.map(function (m, i) {
+                    return '<tr><td>' + (i + 1) + '</td><td><button type="button" class="member-link" onclick="window.openMemberProfile(\'' + esc(m.id) + '\')">' + esc(m.name) + '</button></td><td><span class="badge">' + esc(m.group) + '</span></td>' +
+                        '<td class="admin-only-col ' + (adminUnlocked ? "" : "hidden") + '"><button type="button" class="btn btn-light btn-sm" onclick="window.openEditMemberModal(\'' + esc(m.id) + '\')">Edit</button> <button type="button" class="btn btn-rose btn-sm" onclick="window.deleteMemberRecord(\'' + esc(m.id) + '\')">Del</button></td></tr>';
+                }).join("") || '<tr><td colspan="4" style="text-align:center;color:var(--text-muted);">No members found.</td></tr>');
+
+                var qA = getVal("adm-m-search").toLowerCase();
+                var gA = getVal("adm-m-group");
+                var listA = orderedMembers.filter(function (m) {
+                    if (gA && m.group !== gA) return false;
+                    if (qA && ((m.name || "") + " " + (m.phone || "") + " " + (m.houseNo || "") + " " + (m.section || "")).toLowerCase().indexOf(qA) === -1) return false;
+                    return true;
+                });
+                setText("adm-m-count", listA.length);
+                setHtml("adm-member-tbody", listA.map(function (m, i) {
+                    return '<tr><td>' + (i + 1) + '</td><td><button type="button" class="member-link" onclick="window.openMemberProfile(\'' + esc(m.id) + '\')">' + esc(m.name) + '</button></td><td>' + esc(m.section || "-") + '</td><td><span class="badge">' + esc(m.group || "Unassigned") + '</span></td><td>' + formatPhoneLink(m.phone, "-") + '</td>' +
+                        '<td><button type="button" class="btn btn-light btn-sm" onclick="window.openEditMemberModal(\'' + esc(m.id) + '\')">Edit</button> <button type="button" class="btn btn-rose btn-sm" onclick="window.deleteMemberRecord(\'' + esc(m.id) + '\')">Delete</button></td></tr>';
+                }).join("") || '<tr><td colspan="6" style="text-align:center;color:var(--text-muted);">No members found.</td></tr>');
+            }
+
+            function renderPublicSections() {
+                setHtml("public-ob-grid", portalData.officeBearers.map(function (ob) {
+                    var linked = ob.memberId ? findMemberById(ob.memberId) : null;
+                    var photo = ob.photo || (linked && linked.photo) || "";
+                    var initials = (ob.name || "O").charAt(0).toUpperCase();
+                    var avatarHtml = '<div class="avatar-circle">' + (photo ? '<img src="' + esc(photo) + '" alt="' + esc(ob.name) + '">' : esc(initials)) + '</div>';
+                    var clickAttr = linked ? ' role="button" tabindex="0" style="cursor:pointer;" onclick="window.openMemberProfile(\'' + esc(linked.id) + '\')"' : '';
+                    return '<div class="sub-card"' + clickAttr + '>' +
+                        '<div style="display:flex;align-items:center;gap:12px;">' + avatarHtml +
+                        '<div><span class="badge badge-amber">' + esc(ob.post) + '</span><h4 style="margin:4px 0 2px;">' + esc(ob.name) + '</h4></div></div>' +
+                        '<div style="font-size:0.78rem;color:var(--text-muted);margin-top:8px;">' + [esc(ob.section || ""), ob.phone ? formatPhoneLink(ob.phone, "") : ""].filter(Boolean).join(" • ") + '</div></div>';
+                }).join("") || "<p>No Branch OB assigned.</p>");
+
+                setHtml("public-bc-container", '<div class="pill-list">' + portalData.branchCommittee.map(function (cm, i) {
+                    var label = (i + 1) + ". " + esc(cm.name);
+                    var matchedMember = cm.memberId ? findMemberById(cm.memberId) : null;
+                    if (!matchedMember && cm.name) {
+                        var targetName = String(cm.name).trim().toLowerCase();
+                        matchedMember = portalData.members.find(function (m) {
+                            return String(m.name || "").trim().toLowerCase() === targetName;
+                        }) || null;
+                    }
+                    if (matchedMember) {
+                        return '<button type="button" class="member-pill" onclick="window.openMemberProfile(\'' + esc(matchedMember.id) + '\')">' + label + '</button>';
+                    }
+                    return '<button type="button" class="member-pill" onclick="window.openCommitteeMemberProfile(' + i + ')">' + label + '</button>';
+                }).join("") + '</div>');
+
+                setHtml("public-subcommittees-container", portalData.subCommittees.map(function (sc) {
+                    var mems = (sc.members || []).map(function (m) {
+                        return '<button type="button" class="member-pill" onclick="window.openMemberProfile(\'' + esc(m.memberId) + '\')">' + esc(m.name) + '</button>';
+                    }).join("");
+                    return '<div class="card"><div class="card-head"><h3 class="card-title">' + esc(sc.name) + '</h3></div><div class="card-body grid-2"><div class="sub-card">' +
+                        '<button type="button" class="hun-row hun-row-btn" onclick="window.openSubCommitteeRoleProfile(\'' + esc(sc.id) + '\',\'chairman\')" title="View profile for ' + esc(sc.chairmanName) + '"><span class="hun-lbl">Chairman</span><span class="hun-val">' + esc(sc.chairmanName) + '</span></button>' +
+                        '<button type="button" class="hun-row hun-row-btn" onclick="window.openSubCommitteeRoleProfile(\'' + esc(sc.id) + '\',\'secretary\')" title="View profile for ' + esc(sc.secretaryName) + '"><span class="hun-lbl">Secretary</span><span class="hun-val">' + esc(sc.secretaryName) + '</span></button>' +
+                        '</div><div class="sub-card"><h4 class="hun-block-heading">Committee Members</h4><div class="pill-list">' + (mems || "No extra members") + '</div></div></div></div>';
+                }).join("") || "<p>No Sub-Committees configured.</p>");
+
+                var groupNames = portalData.groups.map(function (g) { return g.name; });
+                var groupsHtml = portalData.groups.map(function (g) {
+                    var obs = (g.officeBearers || []).map(function (o) {
+                        return '<button type="button" class="hun-row hun-row-btn" onclick="window.openGroupObProfile(\'' + esc(g.id) + '\',\'' + esc(o.id) + '\')" title="View profile for ' + esc(o.name) + '"><span class="hun-lbl">' + esc(o.post) + '</span><span class="hun-val">' + esc(o.name) + '</span></button>';
+                    }).join("");
+                    var cms = (g.committeeMembers || []).map(function (c) {
+                        return '<button type="button" class="member-pill" onclick="window.openMemberProfile(\'' + esc(c.memberId) + '\')">' + esc(c.name) + '</button>';
+                    }).join("");
+                    var grpMembers = portalData.members.filter(function (m) { return m.group === g.name; });
+                    var maleGrp = grpMembers.filter(function (m) { return String(m.gender || "").toLowerCase() === "male"; }).length;
+                    var femaleGrp = grpMembers.filter(function (m) { return String(m.gender || "").toLowerCase() === "female"; }).length;
+                    var mems = grpMembers.map(function (m) {
+                        return '<button type="button" class="member-pill" onclick="window.openMemberProfile(\'' + esc(m.id) + '\')">' + esc(m.name) + '</button>';
+                    }).join("");
+                    return '<div class="card">' +
+                        '<div class="card-head"><h3 class="card-title">' + esc(g.name) + '</h3>' +
+                        '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">' +
+                        (g.motto ? '<span class="badge">' + esc(g.motto) + '</span>' : '') +
+                        '<div class="gender-counters" aria-label="Group member gender counts">' +
+                        '<span class="counter-pill counter-pill-male">Mipa: ' + maleGrp + '</span>' +
+                        '<span class="counter-pill counter-pill-female">Hmeichhia: ' + femaleGrp + '</span>' +
+                        '</div>' +
+                        '<span class="badge badge-emerald">' + grpMembers.length + ' Members</span></div></div>' +
+                        '<div class="card-body"><div class="grid-2" style="margin-bottom:14px;">' +
+                        '<div class="sub-card"><h4 class="hun-block-heading">Group OB</h4>' + (obs || "None") + '</div>' +
+                        '<div class="sub-card"><h4 class="hun-block-heading">Group Committee</h4><div class="pill-list">' + (cms || "None") + '</div></div>' +
+                        '</div>' +
+                        '<div class="sub-card"><h4 class="hun-block-heading">Group Members (' + grpMembers.length + ')</h4><div class="pill-list">' + (mems || "No members assigned to this group yet.") + '</div></div>' +
+                        '</div></div>';
+                }).join("");
+
+                var unassignedMembers = portalData.members.filter(function (m) {
+                    return !m.group || m.group === "Unassigned" || groupNames.indexOf(m.group) === -1;
+                });
+                if (unassignedMembers.length > 0) {
+                    var maleUn = unassignedMembers.filter(function (m) { return String(m.gender || "").toLowerCase() === "male"; }).length;
+                    var femaleUn = unassignedMembers.filter(function (m) { return String(m.gender || "").toLowerCase() === "female"; }).length;
+                    var unPills = unassignedMembers.map(function (m) {
+                        return '<button type="button" class="member-pill" onclick="window.openMemberProfile(\'' + esc(m.id) + '\')">' + esc(m.name) + '</button>';
+                    }).join("");
+                    groupsHtml += '<div class="card"><div class="card-head"><h3 class="card-title">Unassigned Group Members</h3><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;"><div class="gender-counters" aria-label="Unassigned member gender counts"><span class="counter-pill counter-pill-male">Mipa: ' + maleUn + '</span><span class="counter-pill counter-pill-female">Hmeichhia: ' + femaleUn + '</span></div><span class="badge badge-amber">' + unassignedMembers.length + ' Members</span></div></div><div class="card-body"><div class="sub-card"><div class="pill-list">' + unPills + '</div></div></div></div>';
+                }
+                setHtml("public-groups-container", groupsHtml || "<p>No KṬP Groups configured.</p>");
+            }
+
+            function renderAdminHunList() {
+                setHtml("adm-hun-list", portalData.programmes.map(function (p, i) {
+                    var meta = [formatHunruatDate(p.date), formatHunruatTime(p.time)].filter(Boolean).join(" • ");
+                    return '<div class="sub-card" style="margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:8px;">' +
+                        '<div><strong>' + (i === 0 ? "[Latest] " : "") + esc(p.title) + '</strong><div style="font-size:0.76rem;color:var(--text-muted);">' + esc(meta) + '</div></div>' +
+                        '<button type="button" class="btn btn-rose btn-sm" onclick="window.deleteHunItem(\'' + esc(p.id) + '\')">Del</button></div>';
+                }).join("") || "<p>No programmes.</p>");
+            }
+
+            window.deleteHunItem = function (id) {
+                portalData.programmes = portalData.programmes.filter(function (p) { return p.id !== id; });
+                persistData(); renderAll(); toast("Deleted Hun Ruat.");
+            };
+
+            function renderDraftHunBlocks() {
+                if (!draftHunBlocks.length) {
+                    draftHunBlocks = [{ id: "b1", heading: "Inkhawm Hruaitu & Thuhriltu", fields: [{ label: "Hruaitu", value: "" }, { label: "Thuhriltu", value: "" }] }];
+                }
+                setHtml("adm-hun-blocks-editor", draftHunBlocks.map(function (b, bi) {
+                    var rows = (b.fields || []).map(function (f, fi) {
+                        return '<div style="display:flex;gap:6px;margin-bottom:6px;"><input type="text" class="fc hun-l" data-b="' + bi + '" data-f="' + fi + '" value="' + esc(f.label) + '" placeholder="Chanvo"><input type="text" class="fc hun-v" data-b="' + bi + '" data-f="' + fi + '" value="' + esc(f.value) + '" placeholder="Hming"></div>';
+                    }).join("");
+                    return '<div class="sub-card" style="margin-bottom:8px;"><input type="text" class="fc hun-h" data-b="' + bi + '" value="' + esc(b.heading) + '" placeholder="Section Heading" style="margin-bottom:6px;">' + rows + '</div>';
+                }).join(""));
+            }
+
+            function renderAdminObAndBc() {
+                setHtml("adm-ob-list", portalData.officeBearers.map(function (o) {
+                    return '<div class="sub-card" style="margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;"><span><strong>' + esc(o.post) + ':</strong> ' + esc(o.name) + '</span><button type="button" class="btn btn-rose btn-sm" onclick="window.delOb(\'' + esc(o.id) + '\')">Del</button></div>';
+                }).join(""));
+                var q = getVal("adm-bc-search").toLowerCase();
+                var curIds = portalData.branchCommittee.map(function (x) { return x.memberId; });
+                setHtml("adm-bc-checklist", portalData.members.filter(function (m) {
+                    if (!q) return true;
+                    return ((m.name || "") + " " + (m.section || "") + " " + (m.group || "")).toLowerCase().indexOf(q) !== -1;
+                }).map(function (m) {
+                    var meta = m.section || "";
+                    return '<label class="sub-card" style="display:flex;gap:8px;align-items:center;cursor:pointer;"><input type="checkbox" class="bc-chk" value="' + esc(m.id) + '"' + (curIds.indexOf(m.id) !== -1 ? " checked" : "") + '><span><strong>' + esc(m.name) + '</strong>' + (meta ? '<br><small style="color:var(--text-muted);">' + esc(meta) + '</small>' : '') + '</span></label>';
+                }).join(""));
+            }
+            window.delOb = function (id) { portalData.officeBearers = portalData.officeBearers.filter(function (x) { return x.id !== id; }); persistData(); renderAll(); };
+
+            function renderAdminGroups() {
+                setHtml("adm-groups-pills", portalData.groups.map(function (g) {
+                    return '<div class="member-pill"><strong>' + esc(g.name) + '</strong>' +
+                        '<button type="button" class="btn btn-light btn-sm" onclick="window.startRenameGroup(\'' + esc(g.id) + '\')">Rename</button>' +
+                        '<button type="button" class="btn btn-rose btn-sm" onclick="window.delGroup(\'' + esc(g.id) + '\')">Del</button></div>';
+                }).join(""));
+                var gid = getVal("adm-gcm-group");
+                var grp = portalData.groups.find(function (g) { return g.id === gid; });
+                var cur = (grp && grp.committeeMembers || []).map(function (c) { return c.memberId; });
+                var q = getVal("adm-gcm-search").toLowerCase();
+                setHtml("adm-gcm-checklist", portalData.members.filter(function (m) {
+                    if (!q) return true;
+                    return ((m.name || "") + " " + (m.section || "") + " " + (m.group || "")).toLowerCase().indexOf(q) !== -1;
+                }).map(function (m) {
+                    var meta = m.section || "";
+                    return '<label style="display:flex;gap:8px;padding:4px 0;align-items:center;"><input type="checkbox" class="gcm-chk" value="' + esc(m.id) + '"' + (cur.indexOf(m.id) !== -1 ? " checked" : "") + '><span>' + esc(m.name) + (meta ? ' <small style="color:var(--text-muted);">(' + esc(meta) + ')</small>' : '') + '</span></label>';
+                }).join(""));
+                setHtml("adm-groups-overview", portalData.groups.map(function (g) {
+                    var obs = (g.officeBearers || []).map(function (o) {
+                        return '<span class="member-pill" style="margin:3px;"><strong>' + esc(o.post) + ':</strong> ' + esc(o.name) +
+                            ' <button type="button" onclick="window.delGroupOb(\'' + esc(g.id) + '\',\'' + esc(o.id) + '\')" style="border:none;background:none;color:var(--rose);font-weight:800;cursor:pointer;">✕</button></span>';
+                    }).join("");
+                    return '<div class="sub-card" style="margin-top:10px;"><strong>' + esc(g.name) + '</strong><div style="margin-top:6px;">' + (obs || '<span style="font-size:0.8rem;color:var(--text-muted);">No Group OB assigned</span>') + '</div></div>';
+                }).join(""));
+            }
+            window.delGroupOb = function (gid, oid) {
+                var g = portalData.groups.find(function (x) { return x.id === gid; });
+                if (!g) return;
+                g.officeBearers = (g.officeBearers || []).filter(function (o) { return o.id !== oid; });
+                persistData(); renderAll(); toast("Removed Group OB.");
+            };
+            window.startRenameGroup = function (id) {
+                var g = portalData.groups.find(function (x) { return x.id === id; });
+                if (!g) return;
+                setVal("adm-grp-edit-id", g.id);
+                setVal("adm-grp-name", g.name);
+                setVal("adm-grp-motto", g.motto || "");
+                setText("btn-grp-save", "Save Group");
+                var cBtn = $("btn-cancel-grp-edit");
+                if (cBtn) cBtn.classList.remove("hidden");
+            };
+            window.delGroup = function (id) {
+                portalData.groups = portalData.groups.filter(function (x) { return x.id !== id; });
+                persistData(); renderAll();
+            };
+
+            function renderAdminSubs() {
+                var q = getVal("adm-sub-members-search").toLowerCase();
+                var checkedIds = Array.prototype.map.call(document.querySelectorAll(".sub-m-chk:checked"), function (c) { return c.value; });
+                draftSubMembers.forEach(function (d) { if (checkedIds.indexOf(d.memberId) === -1) checkedIds.push(d.memberId); });
+                setHtml("adm-sub-members-checklist", portalData.members.filter(function (m) {
+                    if (!q) return true;
+                    return ((m.name || "") + " " + (m.section || "") + " " + (m.group || "")).toLowerCase().indexOf(q) !== -1;
+                }).map(function (m) {
+                    var chk = checkedIds.indexOf(m.id) !== -1;
+                    var meta = m.section || "";
+                    return '<label style="display:flex;gap:8px;padding:3px 0;align-items:center;"><input type="checkbox" class="sub-m-chk" value="' + esc(m.id) + '"' + (chk ? " checked" : "") + '><span>' + esc(m.name) + (meta ? ' <small style="color:var(--text-muted);">(' + esc(meta) + ')</small>' : '') + '</span></label>';
+                }).join(""));
+                setHtml("adm-sub-list", portalData.subCommittees.map(function (sc) {
+                    return '<div class="sub-card" style="margin-bottom:8px;display:flex;justify-content:space-between;"><span><strong>' + esc(sc.name) + '</strong> (' + esc(sc.chairmanName) + ')</span><button type="button" class="btn btn-rose btn-sm" onclick="window.delSub(\'' + esc(sc.id) + '\')">Del</button></div>';
+                }).join(""));
+            }
+            window.delSub = function (id) { portalData.subCommittees = portalData.subCommittees.filter(function (x) { return x.id !== id; }); persistData(); renderAll(); };
+
+            function renderAdminSettings() {
+                setVal("set-branch", portalData.branchName);
+                setVal("set-term", getCurrentYear());
+            }
+
+            window.onAdminSubOpened = function (subId) {
+                populatePickers();
+                syncCustomPostFields();
+                if (subId === "asub-hunruat") { renderDraftHunBlocks(); renderAdminHunList(); }
+                if (subId === "asub-ob") renderAdminObAndBc();
+                if (subId === "asub-members") renderMemberTables();
+                if (subId === "asub-subcommittees") renderAdminSubs();
+                if (subId === "asub-groups") renderAdminGroups();
+                if (subId === "asub-settings") renderAdminSettings();
+            };
+
+            function renderAll() {
+                var yr = getCurrentYear();
+                setText("hdr-branch-name", portalData.branchName);
+                setText("ftr-branch-name", portalData.branchName);
+                setText("ftr-year", yr);
+                setText("nav-count-members", portalData.members.length);
+                setText("nav-count-ob", portalData.officeBearers.length);
+                setText("nav-count-committee", portalData.branchCommittee.length);
+                setText("nav-count-groups", portalData.groups.length);
+                setText("nav-count-sub", portalData.subCommittees.length);
+                document.querySelectorAll(".admin-only-col").forEach(function (el) { el.classList.toggle("hidden", !adminUnlocked); });
+                try { populatePickers(); } catch (e) {}
+                try { syncCustomPostFields(); } catch (e) {}
+                try { renderHunruat(); } catch (e) {}
+                try { renderMemberTables(); } catch (e) {}
+                try { renderPublicSections(); } catch (e) {}
+                if (adminUnlocked) {
+                    try { renderAdminHunList(); } catch (e) {}
+                    try { renderAdminObAndBc(); } catch (e) {}
+                    try { renderAdminGroups(); } catch (e) {}
+                    try { renderAdminSubs(); } catch (e) {}
+                    try { renderAdminSettings(); } catch (e) {}
+                }
+                try { window.updateCloudStatusBadge(); } catch (e) {}
+            }
+            window.syncAndRenderAll = renderAll;
+
+            window.exportCsvFile = function () {
+                var headers = ["No", "Name", "Father/ Mother", "Gender", "Marital Status", "Dual Member", "Section", "House", "Phone", "Group"];
+                var rows = sortMembersOldestFirst(portalData.members).map(function (m, i) {
+                    return [i + 1, m.name, m.parentName, m.gender, m.maritalStatus || "", m.dualMember || "", m.section, m.houseNo, m.phone, m.group]
+                        .map(function (v) { return '"' + String(v || "").replace(/"/g, '""') + '"'; }).join(",");
+                });
+                var blob = new Blob(["\ufeff" + [headers.join(",")].concat(rows).join("\r\n")], { type: "text/csv;charset=utf-8;" });
+                var url = URL.createObjectURL(blob);
+                var a = document.createElement("a");
+                a.href = url;
+                a.download = "Maubawk_West_Branch_KTP_Members.csv";
+                document.body.appendChild(a); a.click(); document.body.removeChild(a);
+                setTimeout(function () { URL.revokeObjectURL(url); }, 800);
+                toast("Exported CSV.");
+            };
+
+            function bindPhotoCropper(fileInputId, onDone) {
+                var el = $(fileInputId);
+                if (!el) return;
+                el.addEventListener("change", function (e) {
+                    var file = e.target.files && e.target.files[0];
+                    if (!file) return;
+                    var reader = new FileReader();
+                    reader.onload = function (ev) {
+                        var img = new Image();
+                        img.onload = function () {
+                            var canvas = document.createElement("canvas");
+                            canvas.width = 200; canvas.height = 200;
+                            var ctx = canvas.getContext("2d");
+                            var s = Math.min(img.width, img.height);
+                            ctx.drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, 200, 200);
+                            onDone(canvas.toDataURL("image/jpeg", 0.8));
+                        };
+                        img.src = ev.target.result;
+                    };
+                    reader.readAsDataURL(file);
+                });
+            }
+
+            function attachListeners() {
+                document.addEventListener("submit", function (e) { if (e && e.preventDefault) e.preventDefault(); }, true);
+
+                bindPhotoCropper("reg-photo-file", function (b64) {
+                    uploadedPhotoBase64 = b64;
+                    setHtml("reg-avatar-preview", '<img src="' + uploadedPhotoBase64 + '">');
+                    var rem = $("btn-remove-reg-photo");
+                    if (rem) rem.classList.remove("hidden");
+                });
+
+                var remReg = $("btn-remove-reg-photo");
+                if (remReg) {
+                    remReg.addEventListener("click", function () {
+                        uploadedPhotoBase64 = "";
+                        setVal("reg-photo-file", "");
+                        setText("reg-avatar-preview", "📷");
+                        remReg.classList.add("hidden");
+                    });
+                }
+
+                bindPhotoCropper("edit-m-photo-file", function (b64) {
+                    editPhotoBase64 = b64;
+                    renderEditAvatarPreview();
+                });
+
+                var remEdit = $("btn-remove-edit-photo");
+                if (remEdit) {
+                    remEdit.addEventListener("click", function () {
+                        editPhotoBase64 = "";
+                        setVal("edit-m-photo-file", "");
+                        renderEditAvatarPreview();
+                    });
+                }
+
+                $("btn-reg-submit").addEventListener("click", async function () {
+                    var rawName = getVal("reg-name").trim();
+                    var parent = getVal("reg-parent").trim();
+                    var gender = getVal("reg-gender").trim();
+                    var maritalStatus = getVal("reg-marital").trim();
+                    var dualMember = getVal("reg-dual-member").trim();
+                    var phone = getVal("reg-phone").trim();
+                    var section = getVal("reg-section").trim();
+                    var house = getVal("reg-house").trim();
+                    if (!rawName || !parent || !gender || !maritalStatus || !dualMember || !phone || !section || !house) {
+                        var errMsg = !gender ? "Please select Gender." : (!maritalStatus ? "Please select Married or Unmarried." : (!dualMember ? "Please select Dual Member (Yes or No)." : "Fill all required fields."));
+                        toast(errMsg, "error");
+                        return;
+                    }
+                    var name = applyHonorificPrefix(rawName, gender, maritalStatus);
+                    var newMember = {
+                        id: "m_" + Date.now(),
+                        name: name,
+                        parentName: parent,
+                        gender: gender,
+                        maritalStatus: maritalStatus,
+                        dualMember: dualMember,
+                        group: getVal("reg-group"),
+                        section: section,
+                        houseNo: house,
+                        phone: phone,
+                        photo: uploadedPhotoBase64,
+                        createdAt: new Date().toISOString()
+                    };
+                    if (window.KTP_CLOUD && window.KTP_CLOUD.enabled && typeof window.KTP_CLOUD.insertMemberToCloud === "function") {
+                        var ok = await window.KTP_CLOUD.insertMemberToCloud(newMember);
+                        if (!ok) return;
+                    }
+                    portalData.members.push(newMember);
+                    persistData(true);
+                    $("form-self-register").reset();
+                    window.setDualMemberChoice("reg", "");
+                    uploadedPhotoBase64 = "";
+                    setText("reg-avatar-preview", "📷");
+                    if (remReg) remReg.classList.add("hidden");
+                    setText("reg-success-msg", name + " registered!");
+                    $("reg-success-alert").classList.remove("hidden");
+                    renderAll(); toast("Member registered!");
+                });
+
+                $("btn-reset-reg").addEventListener("click", function () {
+                    $("form-self-register").reset();
+                    window.setDualMemberChoice("reg", "");
+                    uploadedPhotoBase64 = "";
+                    setText("reg-avatar-preview", "📷");
+                    if (remReg) remReg.classList.add("hidden");
+                });
+
+                ["main-tbl-search", "dir-tbl-search", "adm-m-search"].forEach(function (id) {
+                    var el = $(id); if (el) el.addEventListener("input", renderMemberTables);
+                });
+                ["main-tbl-group", "dir-tbl-group", "adm-m-group"].forEach(function (id) {
+                    var el = $(id); if (el) el.addEventListener("change", renderMemberTables);
+                });
+
+                $("btn-edit-member-save").addEventListener("click", async function () {
+                    var m = findMemberById(getVal("edit-m-id"));
+                    if (!m) return;
+                    var updated = Object.assign({}, m, {
+                        name: getVal("edit-m-name").trim(),
+                        parentName: getVal("edit-m-parent").trim(),
+                        gender: getVal("edit-m-gender"),
+                        maritalStatus: getVal("edit-m-marital"),
+                        phone: getVal("edit-m-phone").trim(),
+                        group: getVal("edit-m-group"),
+                        dualMember: getVal("edit-m-dual"),
+                        section: getVal("edit-m-section").trim(),
+                        houseNo: getVal("edit-m-house").trim(),
+                        photo: editPhotoBase64
+                    });
+                    if (window.KTP_CLOUD && window.KTP_CLOUD.enabled && typeof window.KTP_CLOUD.updateMemberInCloud === "function") {
+                        var ok = await window.KTP_CLOUD.updateMemberInCloud(updated);
+                        if (!ok) return;
+                    }
+                    Object.assign(m, updated);
+                    persistData(true); window.hideModalBox("modal-edit-member"); renderAll(); toast("Updated member.");
+                });
+
+                $("btn-add-hun-block").addEventListener("click", function () {
+                    draftHunBlocks.push({ id: "b_" + Date.now(), heading: "Chanvo Dangte", fields: [{ label: "", value: "" }] });
+                    renderDraftHunBlocks();
+                });
+
+                $("btn-hun-save").addEventListener("click", function () {
+                    var title = getVal("adm-hun-title").trim();
+                    if (!title) { toast("Title required.", "error"); return; }
+                    var blocks = draftHunBlocks.map(function (b, bi) {
+                        var hEl = document.querySelector('.hun-h[data-b="' + bi + '"]');
+                        var ls = document.querySelectorAll('.hun-l[data-b="' + bi + '"]');
+                        var vs = document.querySelectorAll('.hun-v[data-b="' + bi + '"]');
+                        var fields = [];
+                        for (var i = 0; i < ls.length; i++) {
+                            var l = (ls[i].value || "").trim(), v = (vs[i].value || "").trim();
+                            if (l || v) fields.push({ label: l, value: v });
+                        }
+                        return { id: b.id, heading: (hEl && hEl.value.trim()) || "Chanvo", fields: fields };
+                    });
+                    portalData.programmes.unshift({
+                        id: "prog_" + Date.now(),
+                        title: title,
+                        date: getVal("adm-hun-date"),
+                        time: getVal("adm-hun-time"),
+                        subtitle: getVal("adm-hun-sub").trim(),
+                        footerNote: getVal("adm-hun-footer").trim(),
+                        blocks: blocks
+                    });
+                    $("form-admin-hunruat").reset();
+                    draftHunBlocks = [];
+                    persistData(); renderAll(); renderDraftHunBlocks(); toast("Published KṬP Hun Ruat!");
+                });
+
+                $("btn-hun-reset").addEventListener("click", function () { draftHunBlocks = []; renderDraftHunBlocks(); });
+
+                $("adm-ob-post").addEventListener("change", function () {
+                    var isCustom = this.value === "Custom";
+                    $("adm-ob-custom-post-wrap").classList.toggle("hidden", !isCustom);
+                    if (isCustom) setTimeout(function () { var el = $("adm-ob-custom-post"); if (el) el.focus(); }, 30);
+                });
+
+                $("adm-ob-member-search").addEventListener("input", function () {
+                    fillMemberSelect("adm-ob-member-pick", this.value, false);
+                });
+
+                $("adm-ob-member-pick").addEventListener("change", function () {
+                    var m = findMemberById(this.value);
+                    if (m) {
+                        setVal("adm-ob-name", m.name);
+                        setVal("adm-ob-phone", m.phone);
+                        setVal("adm-ob-section", m.section);
+                    }
+                });
+
+                function renderObAvatarPreview() {
+                    var prev = $("adm-ob-avatar-preview");
+                    var rem = $("btn-remove-ob-photo");
+                    var nm = (getVal("adm-ob-name") || "O").charAt(0).toUpperCase();
+                    if (prev) prev.innerHTML = obPhotoBase64 ? '<img src="' + esc(obPhotoBase64) + '">' : esc(nm);
+                    if (rem) rem.classList.toggle("hidden", !obPhotoBase64);
+                }
+
+                bindPhotoCropper("adm-ob-photo-file", function (b64) {
+                    obPhotoBase64 = b64;
+                    renderObAvatarPreview();
+                });
+
+                var remObPhoto = $("btn-remove-ob-photo");
+                if (remObPhoto) {
+                    remObPhoto.addEventListener("click", function () {
+                        obPhotoBase64 = "";
+                        setVal("adm-ob-photo-file", "");
+                        renderObAvatarPreview();
+                    });
+                }
+
+                $("btn-ob-save").addEventListener("click", function () {
+                    var postSel = getVal("adm-ob-post");
+                    var post = postSel === "Custom" ? getVal("adm-ob-custom-post").trim() : postSel;
+                    var picked = findMemberById(getVal("adm-ob-member-pick"));
+                    var name = getVal("adm-ob-name").trim() || (picked ? picked.name : "");
+                    if (!post || !name) { toast("Post and Name required.", "error"); return; }
+                    portalData.officeBearers.push({
+                        id: "ob_" + Date.now(),
+                        post: post,
+                        memberId: picked ? picked.id : "",
+                        name: name,
+                        phone: getVal("adm-ob-phone").trim() || (picked ? picked.phone : ""),
+                        section: getVal("adm-ob-section").trim() || (picked ? picked.section : ""),
+                        remarks: getVal("adm-ob-remarks").trim(),
+                        photo: obPhotoBase64 || (picked && picked.photo) || ""
+                    });
+                    $("form-admin-ob").reset();
+                    obPhotoBase64 = "";
+                    renderObAvatarPreview();
+                    syncCustomPostFields();
+                    persistData(); renderAll(); toast("Saved Branch OB (" + post + ").");
+                });
+
+                $("btn-ob-reset").addEventListener("click", function () {
+                    $("form-admin-ob").reset();
+                    obPhotoBase64 = "";
+                    renderObAvatarPreview();
+                    fillMemberSelect("adm-ob-member-pick", "", false);
+                    syncCustomPostFields();
+                });
+
+                $("adm-bc-search").addEventListener("input", renderAdminObAndBc);
+                $("btn-add-bc-manual").addEventListener("click", function () {
+                    var name = getVal("adm-bc-manual-name").trim();
+                    if (!name) { toast("Enter member name.", "error"); return; }
+                    portalData.branchCommittee.push({ memberId: "manual_" + Date.now(), name: name });
+                    setVal("adm-bc-manual-name", "");
+                    persistData(); renderAll(); toast("Added to Branch Committee.");
+                });
+                $("btn-clear-bc-members").addEventListener("click", function () {
+                    portalData.branchCommittee = [];
+                    persistData(); renderAll(); toast("Cleared Branch Committee.");
+                });
+                $("btn-save-bc-members").addEventListener("click", function () {
+                    var ids = Array.prototype.map.call(document.querySelectorAll(".bc-chk:checked"), function (c) { return c.value; });
+                    var manualEntries = portalData.branchCommittee.filter(function (c) { return String(c.memberId || "").indexOf("manual_") === 0; });
+                    var pickedEntries = portalData.members.filter(function (m) { return ids.indexOf(m.id) !== -1; }).map(function (m) { return { memberId: m.id, name: m.name }; });
+                    portalData.branchCommittee = pickedEntries.concat(manualEntries);
+                    persistData(); renderAll(); toast("Saved Branch Committee.");
+                });
+
+                $("btn-grp-save").addEventListener("click", function () {
+                    var editId = getVal("adm-grp-edit-id");
+                    var name = getVal("adm-grp-name").trim();
+                    var motto = getVal("adm-grp-motto").trim();
+                    if (!name) { toast("Group name required.", "error"); return; }
+                    if (editId) {
+                        var g = portalData.groups.find(function (x) { return x.id === editId; });
+                        if (g) {
+                            var oldName = g.name;
+                            g.name = name; g.motto = motto;
+                            portalData.members.forEach(function (m) { if (m.group === oldName) m.group = name; });
+                        }
+                        setVal("adm-grp-edit-id", "");
+                        setText("btn-grp-save", "+ Add Group");
+                        $("btn-cancel-grp-edit").classList.add("hidden");
+                    } else {
+                        portalData.groups.push({ id: "grp_" + Date.now(), name: name, motto: motto, officeBearers: [], committeeMembers: [] });
+                    }
+                    setVal("adm-grp-name", "");
+                    setVal("adm-grp-motto", "");
+                    persistData(); renderAll(); toast("Group saved.");
+                });
+
+                $("btn-cancel-grp-edit").addEventListener("click", function () {
+                    setVal("adm-grp-edit-id", "");
+                    setVal("adm-grp-name", "");
+                    setVal("adm-grp-motto", "");
+                    setText("btn-grp-save", "+ Add Group");
+                    this.classList.add("hidden");
+                });
+
+                $("btn-clear-all-groups").addEventListener("click", function () {
+                    portalData.groups = [];
+                    portalData.members.forEach(function (m) { m.group = "Unassigned"; });
+                    persistData(); renderAll();
+                });
+
+                $("adm-gob-post").addEventListener("change", function () {
+                    var isCustom = this.value === "Custom";
+                    $("adm-gob-custom-post-wrap").classList.toggle("hidden", !isCustom);
+                    if (isCustom) setTimeout(function () { var el = $("adm-gob-custom-post"); if (el) el.focus(); }, 30);
+                });
+
+                $("adm-gob-member-search").addEventListener("input", function () {
+                    fillMemberSelect("adm-gob-member-pick", this.value, false);
+                });
+
+                $("adm-gob-member-pick").addEventListener("change", function () {
+                    var m = findMemberById(this.value);
+                    if (m) {
+                        setVal("adm-gob-name", m.name);
+                        setVal("adm-gob-phone", m.phone);
+                    }
+                });
+
+                $("btn-gob-save").addEventListener("click", function () {
+                    var grp = portalData.groups.find(function (g) { return g.id === getVal("adm-gob-group"); });
+                    var postSel = getVal("adm-gob-post");
+                    var post = postSel === "Custom" ? getVal("adm-gob-custom-post").trim() : postSel;
+                    var picked = findMemberById(getVal("adm-gob-member-pick"));
+                    var name = getVal("adm-gob-name").trim() || (picked ? picked.name : "");
+                    if (!grp || !post || !name) { toast("Group, Post, and Name required.", "error"); return; }
+                    grp.officeBearers.push({
+                        id: "gob_" + Date.now(),
+                        post: post,
+                        memberId: picked ? picked.id : "",
+                        name: name,
+                        phone: getVal("adm-gob-phone").trim() || (picked ? picked.phone : "")
+                    });
+                    setVal("adm-gob-name", "");
+                    setVal("adm-gob-phone", "");
+                    setVal("adm-gob-custom-post", "");
+                    setVal("adm-gob-member-search", "");
+                    setVal("adm-gob-post", "Leader");
+                    fillMemberSelect("adm-gob-member-pick", "", false);
+                    syncCustomPostFields();
+                    persistData(); renderAll(); toast("Saved Group OB (" + post + ").");
+                });
+
+                $("adm-gcm-group").addEventListener("change", renderAdminGroups);
+                $("adm-gcm-search").addEventListener("input", renderAdminGroups);
+                $("btn-save-gcm").addEventListener("click", function () {
+                    var grp = portalData.groups.find(function (g) { return g.id === getVal("adm-gcm-group"); });
+                    if (!grp) return;
+                    var ids = Array.prototype.map.call(document.querySelectorAll(".gcm-chk:checked"), function (c) { return c.value; });
+                    grp.committeeMembers = portalData.members.filter(function (m) { return ids.indexOf(m.id) !== -1; }).map(function (m) { return { memberId: m.id, name: m.name }; });
+                    persistData(); renderAll(); toast("Saved Group Committee.");
+                });
+
+                $("adm-sub-chair-search").addEventListener("input", function () {
+                    fillMemberSelect("adm-sub-chair-pick", this.value, false);
+                });
+                $("adm-sub-chair-pick").addEventListener("change", function () {
+                    var m = findMemberById(this.value);
+                    if (m) setVal("adm-sub-chair-name", m.name);
+                });
+
+                $("adm-sub-sec-search").addEventListener("input", function () {
+                    fillMemberSelect("adm-sub-sec-pick", this.value, false);
+                });
+                $("adm-sub-sec-pick").addEventListener("change", function () {
+                    var m = findMemberById(this.value);
+                    if (m) setVal("adm-sub-sec-name", m.name);
+                });
+
+                $("adm-sub-members-search").addEventListener("input", renderAdminSubs);
+
+                $("btn-sub-reset").addEventListener("click", function () {
+                    $("form-admin-sub").reset();
+                    draftSubMembers = [];
+                    fillMemberSelect("adm-sub-chair-pick", "", false);
+                    fillMemberSelect("adm-sub-sec-pick", "", false);
+                    renderAdminSubs();
+                });
+
+                $("btn-sub-save").addEventListener("click", function () {
+                    var name = getVal("adm-sub-name").trim();
+                    var chairPicked = findMemberById(getVal("adm-sub-chair-pick"));
+                    var secPicked = findMemberById(getVal("adm-sub-sec-pick"));
+                    var chair = getVal("adm-sub-chair-name").trim() || (chairPicked ? chairPicked.name : "");
+                    var sec = getVal("adm-sub-sec-name").trim() || (secPicked ? secPicked.name : "");
+                    if (!name || !chair || !sec) { toast("Sub-Committee Name, Chairman, and Secretary required.", "error"); return; }
+                    var ids = Array.prototype.map.call(document.querySelectorAll(".sub-m-chk:checked"), function (c) { return c.value; });
+                    portalData.subCommittees.push({
+                        id: "sub_" + Date.now(),
+                        name: name,
+                        description: getVal("adm-sub-desc").trim(),
+                        chairmanId: chairPicked ? chairPicked.id : "",
+                        chairmanName: chair,
+                        secretaryId: secPicked ? secPicked.id : "",
+                        secretaryName: sec,
+                        members: portalData.members.filter(function (m) { return ids.indexOf(m.id) !== -1; }).map(function (m) { return { memberId: m.id, name: m.name }; })
+                    });
+                    $("form-admin-sub").reset();
+                    draftSubMembers = [];
+                    fillMemberSelect("adm-sub-chair-pick", "", false);
+                    fillMemberSelect("adm-sub-sec-pick", "", false);
+                    persistData(); renderAll(); toast("Saved Sub-Committee.");
+                });
+
+                $("btn-settings-branch-save").addEventListener("click", function () {
+                    var b = getVal("set-branch").trim();
+                    if (b) { portalData.branchName = b; persistData(); renderAll(); toast("Branch title saved."); }
+                });
+                $("btn-settings-pin-save").addEventListener("click", function () {
+                    var p = getVal("set-pin").trim();
+                    if (p.length >= 4) { portalData.adminPin = p; setVal("set-pin", ""); persistData(); toast("PIN updated."); }
+                });
+                $("btn-clear-all-data").addEventListener("click", async function () {
+                    portalData.groups = [];
+                    portalData.members = [];
+                    portalData.officeBearers = [];
+                    portalData.branchCommittee = [];
+                    portalData.subCommittees = [];
+                    portalData.programmes = [];
+                    persistData(false);
+                    if (window.KTP_CLOUD && window.KTP_CLOUD.enabled) {
+                        try {
+                            var c = window.supabase.createClient(SUPABASE_URL.trim(), SUPABASE_ANON_KEY.trim());
+                            await c.from(SUPABASE_MEMBERS_TABLE).delete().neq("id", "");
+                        } catch (e) {}
+                    }
+                    renderAll();
+                    toast("All sample & portal data cleared!");
+                });
+                $("btn-reset-sample-data").addEventListener("click", function () {
+                    loadSampleData(); persistData(); renderAll(); toast("Restored default sample data.");
+                });
+            }
+
+            initStore();
+            attachListeners();
+            window.updateThemeToggleButton();
+            try {
+                if (sessionStorage.getItem("ktp_admin_session_v1") === "1") {
+                    window.unlockAdminSessionFromCloud("");
+                }
+            } catch (e) {}
+            renderAll();
+        })();
+    </script>
+</body>
+</html>
