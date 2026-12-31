@@ -1814,10 +1814,10 @@ alter publication supabase_realtime add table public.ktp_members;</pre>
                 var detail = $("settings-cloud-status-text");
                 var c = window.KTP_CLOUD || {};
                 if (pill) {
-                    if (!c.enabled) { pill.className = "badge badge-amber"; pill.textContent = "🟡 Local Preview Mode"; }
+                    if (!c.enabled) { pill.className = "badge badge-amber"; pill.textContent = "🟡"; }
                     else if (c.syncing) { pill.className = "badge"; pill.textContent = "🔄 Syncing..."; }
-                    else if (c.connected) { pill.className = "badge badge-emerald"; pill.textContent = "🟢 Cloud Live"; }
-                    else { pill.className = "badge badge-amber"; pill.textContent = "⚠️ Cloud Offline"; }
+                    else if (c.connected) { pill.className = "badge badge-emerald"; pill.textContent = "🟢"; }
+                    else { pill.className = "badge badge-amber"; pill.textContent = "⚠️"; }
                 }
                 if (detail) {
                     detail.innerHTML = !c.enabled
